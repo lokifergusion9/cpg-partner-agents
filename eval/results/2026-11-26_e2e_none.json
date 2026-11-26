@@ -1,0 +1,203 @@
+{
+  "suite": "e2e",
+  "date": "2026-11-26",
+  "generated_at": "2026-11-26T09:52:10+00:00",
+  "git": "5259d9c+dirty",
+  "provider": "none",
+  "embedder": null,
+  "split": "test",
+  "n": 10,
+  "models": {},
+  "tokens": {},
+  "prompt_versions": {
+    "charlie": "charlie-v1",
+    "scout": "scout-v1",
+    "chase": "chase-v1"
+  },
+  "datasets": {
+    "e2e.jsonl": "fe79f3c26e849df4c38af89e4e59d102b57bb1ec1cd4055d4c2cfc803b0f7a4e"
+  },
+  "config_overrides": {},
+  "cache": {},
+  "skipped": null,
+  "metrics": {
+    "n": 10,
+    "latency_ms_p50": 73717,
+    "latency_ms_p95": 118220,
+    "stage_ms": {
+      "charlie_route": {
+        "p50": 5761,
+        "p95": 12797
+      },
+      "rate_gate": {
+        "p50": 0,
+        "p95": 0
+      },
+      "scout_evidence": {
+        "p50": 354,
+        "p95": 1260
+      },
+      "scout_extract": {
+        "p50": 46268,
+        "p95": 76633
+      },
+      "scout_fetch": {
+        "p50": 5597,
+        "p95": 61162
+      },
+      "scout_index": {
+        "p50": 4162,
+        "p95": 31579
+      },
+      "scout_report": {
+        "p50": 0,
+        "p95": 1
+      },
+      "scout_search": {
+        "p50": 991,
+        "p95": 2484
+      },
+      "scout_verify": {
+        "p50": 28,
+        "p95": 56
+      }
+    },
+    "yield_median": 1.0,
+    "verified_ratio": 0.4523809523809524,
+    "tokens_per_run": {
+      "extractor": 19145.8,
+      "router": 1081.3
+    },
+    "errors": 17
+  },
+  "notes": [
+    "live web: these numbers are latency and yield, not accuracy (EVAL 1, rule 6)",
+    "cost is not estimated: the config has no price table yet"
+  ],
+  "items": [
+    {
+      "id": "q01",
+      "query": "find organic snack distributors in Maharashtra",
+      "intent": "discovery",
+      "total_ms": 118220,
+      "leads": 3,
+      "eligible": 3,
+      "errors": [
+        "blocked_robots"
+      ],
+      "ok": true
+    },
+    {
+      "id": "q02",
+      "query": "find cookie brokers in California",
+      "intent": "discovery",
+      "total_ms": 71386,
+      "leads": 8,
+      "eligible": 8,
+      "errors": [
+        "http_error",
+        "blocked_robots"
+      ],
+      "ok": true
+    },
+    {
+      "id": "q03",
+      "query": "gluten-free snack retailers in Texas",
+      "intent": "discovery",
+      "total_ms": 62722,
+      "leads": 0,
+      "eligible": 0,
+      "errors": [
+        "non_html",
+        "http_error"
+      ],
+      "ok": false
+    },
+    {
+      "id": "q04",
+      "query": "frozen dessert distributors in Illinois",
+      "intent": "discovery",
+      "total_ms": 73717,
+      "leads": 11,
+      "eligible": 1,
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "q05",
+      "query": "natural food brokers in Oregon",
+      "intent": "discovery",
+      "total_ms": 99541,
+      "leads": 7,
+      "eligible": 4,
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "q06",
+      "query": "packaged namkeen distributors in Delhi",
+      "intent": "discovery",
+      "total_ms": 69553,
+      "leads": 3,
+      "eligible": 2,
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "q07",
+      "query": "specialty sauce retailers in Washington",
+      "intent": "discovery",
+      "total_ms": 116569,
+      "leads": 3,
+      "eligible": 0,
+      "errors": [
+        "http_error"
+      ],
+      "ok": false
+    },
+    {
+      "id": "q08",
+      "query": "sparkling water distributors in Florida",
+      "intent": "discovery",
+      "total_ms": 74348,
+      "leads": 6,
+      "eligible": 1,
+      "errors": [
+        "http_error",
+        "http_error"
+      ],
+      "ok": true
+    },
+    {
+      "id": "q09",
+      "query": "health food stores in Bengaluru that stock packaged snacks",
+      "intent": "discovery",
+      "total_ms": 54741,
+      "leads": 0,
+      "eligible": 0,
+      "errors": [
+        "blocked_robots",
+        "http_error",
+        "blocked_robots"
+      ],
+      "ok": false
+    },
+    {
+      "id": "q10",
+      "query": "plant-based beverage brokers in New York",
+      "intent": "discovery",
+      "total_ms": 77212,
+      "leads": 1,
+      "eligible": 0,
+      "errors": [
+        "model_error",
+        "model_error",
+        "model_error",
+        "model_error",
+        "model_error",
+        "model_error"
+      ],
+      "ok": false
+    }
+  ]
+}
