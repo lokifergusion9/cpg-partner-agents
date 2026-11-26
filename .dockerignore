@@ -1,0 +1,25 @@
+# Keep secrets, caches, local stores and everything the running app does not need out of the image.
+.env
+.env.*
+!.env.example
+.git
+.github
+.claude
+.venv
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.qdrant/
+.llm_cache/
+*token*.json
+
+# Not needed at run time (the eval package has its own datasets and snapshots).
+eval/
+tests/
+docs/
+Dockerfile
+.dockerignore
+*.md
+!data/**/*.md
