@@ -18,7 +18,14 @@ logger = logging.getLogger(__name__)
 
 RETRYABLE_STATUS = frozenset({408, 425, 429, 500, 502, 503, 504})
 _TRANSPORT_ERROR_NAMES = frozenset(
-    {"TimeoutException", "ConnectError", "ReadError", "RemoteProtocolError"}
+    {
+        "TimeoutException",
+        "ConnectError",
+        "ReadError",
+        "RemoteProtocolError",
+        "APIConnectionError",  # the groq and openai SDKs wrap httpx transport errors in this
+        "APITimeoutError",
+    }
 )
 
 # Indirection so tests can mock "now" for HTTP-date Retry-After values.

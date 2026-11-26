@@ -70,6 +70,17 @@ NOW = la(16, 11)  # Monday 11:00
         ("Wednesday afternoon", la(18, 14)),
         ("3 p.m. on Friday", la(20, 15)),
         ("Tomorrow at 14:00", la(17, 14)),
+        # Spoken hours (the test-split call p014 and the dev calls p003 / p009 ended
+        # incomplete because only digits were read).
+        ("Wednesday at ten works", la(18, 10)),
+        ("Sure, Wednesday at ten works. Thanks!", la(18, 10)),
+        ("tomorrow at two", la(17, 14)),  # 1 to 7 is read as pm, like "at 2"
+        ("Thursday ten a.m.", la(19, 10)),
+        ("Thursday at eleven o'clock", la(19, 11)),
+        ("Friday two in the afternoon", la(20, 14)),
+        ("tomorrow at twelve", la(17, 12)),
+        ("tomorrow around three", la(17, 15)),
+        ("Wednesday at ten in the morning", la(18, 10)),
     ],
 )
 def test_parse_time_reads_a_day_and_a_time(text: str, expected: datetime) -> None:
@@ -88,6 +99,13 @@ def test_parse_time_reads_a_day_and_a_time(text: str, expected: datetime) -> Non
         "Thursday at 25",
         "tomorrow, we have 15 stores",
         "call me later this week",
+        "tomorrow, one of our stores",  # "one" alone is not an hour
+        "tomorrow at one point",
+        "Thursday at two thirty",  # minutes in words are not read: ask again, never a wrong time
+        "tomorrow at ten fifteen",
+        "tomorrow at half past two",
+        "Thursday, we carry two lines",
+        "Wednesday, ten stores",
         "",
     ],
 )

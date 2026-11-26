@@ -151,6 +151,41 @@ def test_llm_slot_spaces_call_starts_when_an_rpm_limit_is_set() -> None:
     assert starts[-1] - starts[0] >= 0.35  # four intervals of 0.1 s
 
 
+def test_a_groq_model_is_asked_for_schema_mode_and_others_get_no_extra_options() -> None:
+    from partner_agents.fakes import ScriptedChatModel
+
+    groq_like = type("ChatGroq", (ScriptedChatModel,), {})
+    assert llm._structured_kwargs(groq_like.repeating("x")) == {"method": "json_schema"}
+    assert llm._structured_kwargs(ScriptedChatModel.repeating("x")) == {}
+
+
+def test_a_gpt_oss_model_on_groq_reasons_at_low_effort() -> None:
+    settings = make_settings(groq_api_key="k")
+    low = llm._build_groq("openai/gpt-oss-20b", 0.0, settings)
+    other = llm._build_groq("llama-3.1-8b-instant", 0.0, settings)
+    assert low.reasoning_effort == "low"  # type: ignore[attr-defined]
+    assert other.reasoning_effort is None  # type: ignore[attr-defined]
+
+
+def test_each_provider_has_its_own_pace() -> None:
+    """A Gemini quota must not slow Groq: starts are spaced per provider, not across them."""
+    settings = make_settings(llm_max_concurrency=8, llm_rpm_limit=600)  # 0.1 s apart
+    starts: dict[str, list[float]] = {"gemini": [], "groq": []}
+
+    async def call(provider: str) -> None:
+        async with llm.llm_slot(settings, provider):
+            starts[provider].append(asyncio.get_running_loop().time())
+
+    async def main() -> None:
+        await asyncio.gather(*(call(p) for p in ("gemini", "groq") for _ in range(3)))
+
+    asyncio.run(main())
+    for times in starts.values():  # each provider spreads its own three calls over 0.2 s
+        assert max(times) - min(times) >= 0.15
+    # but the two providers start together, not one after the other
+    assert abs(min(starts["gemini"]) - min(starts["groq"])) < 0.05
+
+
 def test_llm_slot_does_not_pace_without_an_rpm_limit() -> None:
     settings = make_settings(llm_max_concurrency=8)
     assert settings.llm_rpm_limit == 0

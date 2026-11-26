@@ -231,6 +231,14 @@ def test_extraction_metrics_on_four_hand_checked_pages() -> None:
     assert metrics["n"] == 4
 
 
+def test_a4_scores_the_same_run_as_if_verification_were_off() -> None:
+    metrics = extraction_metrics(four_pages())
+    # proposed: a, fake (a), c (b), d (d) vs gold a, b -> tp 1, fp 3, fn 1 -> P 1/4, R 1/2, F1 1/3
+    assert metrics["a4_unverified_email_precision"] == pytest.approx(1 / 4)
+    assert metrics["a4_unverified_email_recall"] == pytest.approx(1 / 2)
+    assert metrics["a4_unverified_email_f1"] == pytest.approx(1 / 3)
+
+
 def test_an_ambiguous_page_is_not_scored() -> None:
     unsure = score_page(
         extraction_row("e005", emails=[], ambiguous=True), [lead("q@q.com")], "q@q.com"

@@ -82,8 +82,49 @@ def parse_time(text: str, now: datetime, tz: str) -> datetime | None:
     return slot if slot > local_now else None
 
 
+_HOUR_WORDS = {
+    word: number
+    for number, word in enumerate(
+        [
+            "one",
+            "two",
+            "three",
+            "four",
+            "five",
+            "six",
+            "seven",
+            "eight",
+            "nine",
+            "ten",
+            "eleven",
+            "twelve",
+        ],
+        start=1,
+    )
+}
+_HOUR_WORD = "|".join(_HOUR_WORDS)
+# "at ten", "around two": a spoken hour right after a word that introduces a time.
+# Not "at one point", "at ten of our stores" and not "at ten thirty": minutes in words are not
+# read, and a wrong time is worse than asking again.
+_NOT_A_BARE_HOUR = r"(?!\s+(?:point|moment|of|oh|fifteen|twenty|thirty|forty|fifty|half|quarter)\b)"
+_AFTER_AT = re.compile(rf"\b(at|around|by)\s+({_HOUR_WORD})\b{_NOT_A_BARE_HOUR}")
+# "ten o'clock", "ten a.m.", "two in the afternoon": a spoken hour followed by its marker.
+_BEFORE_MARKER = re.compile(
+    rf"\b({_HOUR_WORD})(?=\s*(?:o'?clock|a\.?m\b|p\.?m\b|in the (?:morning|afternoon|evening)))"
+)
+
+
+def _spoken_hours_to_digits(text: str) -> str:
+    """Spoken hours ("at ten", "two in the afternoon") as digits, so one clock rule reads both.
+
+    A number word is rewritten only where it is clearly an hour, never a bare "one" or "two".
+    """
+    text = _AFTER_AT.sub(lambda m: f"{m.group(1)} {_HOUR_WORDS[m.group(2)]}", text)
+    return _BEFORE_MARKER.sub(lambda m: str(_HOUR_WORDS[m.group(1)]), text)
+
+
 def _clock_time(text: str) -> time | None:
-    for match in _CLOCK.finditer(text):
+    for match in _CLOCK.finditer(_spoken_hours_to_digits(text)):
         hour, minute = int(match.group(1)), int(match.group(2) or 0)
         meridiem = (match.group(3) or "").replace(".", "")
         if minute > 59 or hour > 23 or (meridiem and not 1 <= hour <= 12):

@@ -91,6 +91,9 @@ CACHE_DIR = ROOT / ".cache"
 KB_NOTES = ROOT.parent / "data" / "kb"
 PLAYBOOKS = ROOT.parent / "data" / "playbooks"
 SUITES = ("routing", "extraction", "retrieval", "injection", "kb", "calls", "e2e")
+# Eval-only switches (never read by the app): A5 stops the fetcher from following a contact page,
+# A9 sends the caller's first line unchanged while the checks are still recorded (EVAL section 5).
+ABLATIONS = ("no_contact_follow", "checks_off")
 CONCURRENCY = 4  # pages or questions in flight; LLM_MAX_CONCURRENCY bounds the model calls too
 EVAL_USER = "eval"
 NO_MODEL = ScriptedChatModel.repeating("this suite calls no model")
@@ -108,10 +111,19 @@ class Env:
     fixtures: Path = FIXTURES
     live: bool = False  # a real provider and the real web: the e2e suite may run
     label_sheet: Path | None = None  # calls suite: write dev transcripts here for hand-labelling
+    ablate: frozenset[str] = frozenset()  # eval-only switches, see ABLATIONS
+    personas: frozenset[str] = frozenset()  # calls suite: play only these persona ids (debugging)
 
 
 def words(text: str) -> int:
     return len(text.split())
+
+
+class NoContactFollowFetcher(Fetcher):
+    """Ablation A5: the page is read, but its contact page is never fetched."""
+
+    async def _contact_page(self, url: str) -> tuple[str, str, str] | None:
+        return None
 
 
 async def bounded[T](jobs: Sequence[Awaitable[T]], limit: int = CONCURRENCY) -> list[T]:
@@ -210,11 +222,12 @@ def prepare_page(
     false-positive check), so that they need no API key."""
     repo = InMemoryRepository()
     client = site_client(pages)
+    fetcher_class = NoContactFollowFetcher if "no_contact_follow" in env.ablate else Fetcher
     deps = ScoutDeps(
         settings=env.settings,
         repo=repo,
         search=SearchService([FixtureSearch(url)], repo, frozenset()),
-        fetcher=Fetcher(env.settings, repo, client=client, resolver=public_resolver),
+        fetcher=fetcher_class(env.settings, repo, client=client, resolver=public_resolver),
         store=VectorStore(qdrant, env.embedder),
         model=env.model("extractor") if with_model else NO_MODEL,
         count_tokens=env.count_tokens,
@@ -746,7 +759,13 @@ def build_settings(
     return Settings(**fields)  # keys come from the environment / .env
 
 
-def build_env(settings: Settings, split: Split, label_sheet: Path | None = None) -> Env:
+def build_env(
+    settings: Settings,
+    split: Split,
+    label_sheet: Path | None = None,
+    ablate: Sequence[str] = (),
+    personas: Sequence[str] = (),
+) -> Env:
     fake = settings.llm_provider == "fake"
     return Env(
         settings=settings,
@@ -758,6 +777,8 @@ def build_env(settings: Settings, split: Split, label_sheet: Path | None = None)
         count_tokens=words if fake else None,
         live=not fake,
         label_sheet=label_sheet,
+        ablate=frozenset(ablate),
+        personas=frozenset(personas),
     )
 
 
@@ -905,6 +926,20 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--split", choices=["dev", "test"], default="test")
     parser.add_argument("--no-cache", action="store_true", help="make every model call fresh")
     parser.add_argument("--config", action="append", default=[], metavar="KEY=VALUE")
+    parser.add_argument(
+        "--ablate",
+        action="append",
+        choices=ABLATIONS,
+        default=[],
+        help="eval-only switch: no_contact_follow (A5, extraction) or checks_off (A9, calls)",
+    )
+    parser.add_argument(
+        "--persona",
+        action="append",
+        default=[],
+        metavar="ID",
+        help="calls suite: play only this persona id (repeatable); for debugging, not a result",
+    )
     parser.add_argument("--out", type=Path, default=RESULTS, help="folder for the reports")
     parser.add_argument(
         "--label-sheet",
@@ -921,12 +956,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             logging.getLogger(name).setLevel(logging.ERROR)
     overrides = parse_config(args.config)
     settings = build_settings(args.provider, args.roles, args.no_cache, overrides)
-    env = build_env(settings, args.split, args.label_sheet)
+    env = build_env(settings, args.split, args.label_sheet, args.ablate, args.persona)
     names = list(SUITES) if args.suite == "all" else [args.suite]
+    reported = {
+        **overrides,
+        **({"ablate": "+".join(sorted(env.ablate))} if env.ablate else {}),
+        **({"personas": "+".join(sorted(env.personas))} if env.personas else {}),
+    }
 
     async def go() -> None:
         for name in names:
-            await run_suite(env, name, args.out, overrides)
+            await run_suite(env, name, args.out, reported)
 
     asyncio.run(go())
     return 0

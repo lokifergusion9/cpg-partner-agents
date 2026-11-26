@@ -161,6 +161,37 @@ def reply(company: str, email: str | None = None, phone: str | None = None) -> s
     return ExtractionResult(leads=[lead]).model_dump_json()
 
 
+def test_a5_no_contact_follow_reads_the_page_but_never_its_contact_page() -> None:
+    from eval.run import NoContactFollowFetcher
+    from qdrant_client import AsyncQdrantClient
+
+    from partner_agents.schemas import DiscoveryIntent
+    from partner_agents.web.fetch import Fetcher
+
+    url = "https://acme.example/"
+    intent = DiscoveryIntent(
+        product_category="snacks", partner_type="broker", location="CA", raw_query="brokers in CA"
+    )
+
+    async def fetcher_of(ablate: frozenset[str]) -> Any:
+        env = make_env({"extractor": ScriptedChatModel.repeating("unused")})
+        env.ablate = ablate
+        qdrant = AsyncQdrantClient(":memory:")
+        page = runner.prepare_page(env, qdrant, url, {url: page_html("Acme", "x")}, intent)
+        try:
+            fetcher = page.deps.fetcher
+            followed = await fetcher._contact_page("https://acme.example/contact")
+            return type(fetcher), followed
+        finally:
+            await page.aclose()
+            await qdrant.close()
+
+    default_class, _ = asyncio.run(fetcher_of(frozenset()))
+    ablated_class, followed = asyncio.run(fetcher_of(frozenset({"no_contact_follow"})))
+    assert default_class is Fetcher
+    assert ablated_class is NoContactFollowFetcher and followed is None
+
+
 def test_extraction_suite_on_three_synthetic_pages(tmp_path: Path) -> None:
     rows = [
         make_row(

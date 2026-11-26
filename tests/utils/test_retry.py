@@ -215,6 +215,8 @@ def test_parse_retry_after(
         (type("ReadTimeout", (type("TimeoutException", (Exception,), {}),), {})(), True),
         (type("ConnectTimeout", (type("TimeoutException", (Exception,), {}),), {})(), True),
         (type("ProtocolError", (Exception,), {})(), False),
+        (type("APIConnectionError", (Exception,), {})(), True),  # groq / openai SDK-shaped
+        (type("APITimeoutError", (type("APIConnectionError", (Exception,), {}),), {})(), True),
     ],
 )
 def test_is_retryable(error: Exception, expected: bool) -> None:

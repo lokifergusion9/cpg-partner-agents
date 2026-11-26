@@ -153,6 +153,7 @@ class PageScore:
     contact_leads: int  # leads with a correct contact
     name_matches: int  # of those, leads whose company name matches the gold name
     ambiguous: bool = False
+    proposed_set: frozenset[str] = frozenset()  # the proposed emails themselves (ablation A4)
 
 
 def score_page(row: ExtractionRow, leads: Sequence[Lead], source_text: str) -> PageScore:
@@ -184,6 +185,7 @@ def score_page(row: ExtractionRow, leads: Sequence[Lead], source_text: str) -> P
             _same_company(company_key(lead.company_name), gold_name) for lead in correct
         ),
         ambiguous=row.ambiguous,
+        proposed_set=frozenset(lead.email.lower() for lead in proposed if lead.email),
     )
 
 
@@ -207,6 +209,8 @@ def _prf(
 def extraction_metrics(scores: Sequence[PageScore]) -> dict[str, Any]:
     pages = [page for page in scores if not page.ambiguous]
     email_p, email_r, email_f = _prf(pages, "out_emails", "gold_emails")
+    # A4 (verification off): the same run scored as if every proposed email were accepted.
+    raw_p, raw_r, raw_f = _prf(pages, "proposed_set", "gold_emails")
     phone_p, phone_r, phone_f = _prf(pages, "out_phones", "gold_phones")
     empty = [page for page in pages if page.case == "no_contact"]
     proposed = sum(page.proposed_emails for page in pages)
@@ -217,6 +221,9 @@ def extraction_metrics(scores: Sequence[PageScore]) -> dict[str, Any]:
         "email_precision": email_p,
         "email_recall": email_r,
         "email_f1": email_f,
+        "a4_unverified_email_precision": raw_p,
+        "a4_unverified_email_recall": raw_r,
+        "a4_unverified_email_f1": raw_f,
         "phone_precision": phone_p,
         "phone_recall": phone_r,
         "phone_f1": phone_f,

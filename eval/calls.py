@@ -11,11 +11,13 @@ import asyncio
 import json
 import logging
 import time
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from unittest.mock import patch
 
 from langchain_core.language_models import BaseChatModel
 
@@ -29,6 +31,7 @@ from eval.call_metrics import (
 )
 from eval.metrics import SuiteResult
 from eval.schemas import CallLabelRow, PersonaRow, load_call_labels, load_personas
+from partner_agents.calls import reply as reply_module
 from partner_agents.calls.baseline import run_prompt_only_call
 from partner_agents.calls.playbook import load_playbook
 from partner_agents.calls.simulator import simulate_call
@@ -40,7 +43,13 @@ from partner_agents.prompts import caller as caller_prompt
 from partner_agents.prompts import judge as judge_prompt
 from partner_agents.prompts import simulator as simulator_prompt
 from partner_agents.prompts.judge import CallJudgement, Line, build_judge_messages, soft_rules
-from partner_agents.schemas import BrandProfile, CallPlaybook, CallProgress, CallRecord
+from partner_agents.schemas import (
+    BrandProfile,
+    CallPlaybook,
+    CallProgress,
+    CallRecord,
+    CallTurn,
+)
 from partner_agents.storage.repo import InMemoryRepository
 
 if TYPE_CHECKING:
@@ -65,6 +74,17 @@ class TimedGraph:
             return await self._graph.ainvoke(*args, **kwargs)
         finally:
             self._timings.append(round((time.perf_counter() - started) * 1000))
+
+
+@contextmanager
+def checks_off(env: "Env") -> Iterator[None]:
+    """Ablation A9: ``write_reply`` accepts the first line whatever the checks say. The checks
+    still run and are stored on the turn, so the violations that got through are counted."""
+    if "checks_off" not in env.ablate:
+        yield
+        return
+    with patch.object(reply_module, "failures", lambda checks: []):
+        yield
 
 
 def new_call(persona_id: str, playbook: CallPlaybook, call_id: str) -> CallRecord:
@@ -207,10 +227,19 @@ def item_of(result: CallResult, rules: dict[str, Any], played: Played) -> dict[s
             "partner_agreed_to_time": judged.partner_agreed_to_time,
             "unsupported_claim_lines": judged.unsupported_claim_lines,
         },
-        "transcript": [
-            {"speaker": t.speaker, "stage": t.stage, "text": t.text} for t in record.turns
-        ],
+        "transcript": [turn_row(t) for t in record.turns],
     }
+
+
+def turn_row(turn: CallTurn) -> dict[str, Any]:
+    """One transcript line plus what the stage machine saw: the classified signals of a partner
+    turn (only the fields that are set) and the directive that the agent turn followed."""
+    row: dict[str, Any] = {"speaker": turn.speaker, "stage": turn.stage, "text": turn.text}
+    if turn.signals is not None:
+        row["signals"] = turn.signals.model_dump(exclude_defaults=True, exclude_none=True)
+    if turn.directive is not None:
+        row["directive"] = turn.directive.action
+    return row
 
 
 def write_label_sheet(path: Path, played: Sequence[Played], playbook: CallPlaybook) -> int:
@@ -241,7 +270,9 @@ async def run_calls(
     labels: Sequence[CallLabelRow] | None = None,
 ) -> SuiteResult:
     rows = [
-        row for row in (load_personas() if personas is None else personas) if row.split == env.split
+        row
+        for row in (load_personas() if personas is None else personas)
+        if row.split == env.split and (not env.personas or row.id in env.personas)
     ]
     playbook = load_playbook(env.settings.call_playbook)
     rules = rules_by_id(playbook)
@@ -251,7 +282,8 @@ async def run_calls(
         async with slots:
             return await play(env, persona, playbook)
 
-    played = list(await asyncio.gather(*(one(row) for row in rows)))
+    with checks_off(env):
+        played = list(await asyncio.gather(*(one(row) for row in rows)))
     judge_model = env.model("judge")
     results: list[CallResult] = []
     items: list[dict[str, Any]] = []
@@ -279,6 +311,11 @@ async def run_calls(
         )
     if env.settings.call_control == "prompt_only":
         notes.append("per-turn timing and stage order are not measured for the baseline")
+    if "checks_off" in env.ablate:
+        notes.append(
+            "ablation A9: the caller's first line was sent unchanged (no regenerate, no fallback); "
+            "the checks still ran and are counted as violations of the lines that were sent"
+        )
     if env.label_sheet is not None:
         written = write_label_sheet(env.label_sheet, played, playbook)
         notes.append(f"wrote {written} transcripts to label in {env.label_sheet}")

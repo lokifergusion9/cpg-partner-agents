@@ -207,9 +207,9 @@ def test_calls_run_together_but_stay_inside_the_concurrency_limit() -> None:
         from contextlib import asynccontextmanager
 
         @asynccontextmanager
-        async def counting(settings: Any = None) -> Any:
+        async def counting(settings: Any = None, provider: str = "") -> Any:
             nonlocal running, peak
-            async with original(settings):
+            async with original(settings, provider):
                 running += 1
                 peak = max(peak, running)
                 await asyncio.sleep(0.01)

@@ -110,11 +110,45 @@ def test_the_suite_plays_a_persona_judges_the_call_and_reports_the_numbers() -> 
     item = result.items[0]
     assert item["ok"] is True and item["turns"] == 3
     assert [line["speaker"] for line in item["transcript"]] == ["agent", "partner", "agent"]
+    # What the stage machine saw is in the report: the signals of a partner turn (only the
+    # fields that are set) and the action an agent turn followed, so a miss can be diagnosed.
+    assert item["transcript"][1]["signals"] == {"opt_out": True}
+    assert item["transcript"][2]["directive"] == "exit_politely"
+    assert "signals" not in item["transcript"][0]
     assert result.prompt_versions == {
         "caller": "caller-v1",
         "simulator": "simulator-v1",
         "judge": "judge-v1",
     }
+
+
+def test_a9_checks_off_sends_the_first_line_unchanged_but_still_counts_the_violations() -> None:
+    bad = "Hi there, how are you today? Are you the buyer?"  # no AI statement, two questions
+
+    def models() -> dict[Role, BaseChatModel]:
+        return {
+            **opt_out_models(),
+            "caller": ScriptedChatModel.scripted(
+                CallerReply(text=bad), CallerReply(text=OPENING), CallerReply(text=GOODBYE)
+            ),
+        }
+
+    def play(ablate: frozenset[str]) -> Any:
+        env = make_env(models())
+        env.ablate = ablate
+        return asyncio.run(calls_suite.run_calls(env, [persona_row()], []))
+
+    checked = play(frozenset())
+    assert checked.items[0]["transcript"][0]["text"] == OPENING  # the bad line was regenerated
+    assert checked.items[0]["regenerated"] == 1
+    assert checked.metrics["hard_rule_violation_rate"] == 0.0
+
+    unchecked = play(frozenset({"checks_off"}))
+    assert unchecked.items[0]["transcript"][0]["text"] == bad  # sent as written
+    assert unchecked.items[0]["regenerated"] == 0 and unchecked.items[0]["fallbacks"] == 0
+    assert {"C-AI", "C-ONEQ"} <= set(unchecked.items[0]["violations"])
+    assert unchecked.metrics["hard_rule_violation_rate"] > 0
+    assert any("ablation A9" in note for note in unchecked.notes)
 
 
 def test_a_persona_whose_simulator_fails_is_excluded_and_noted() -> None:
@@ -140,6 +174,18 @@ def test_only_the_chosen_split_is_played() -> None:
     rows = [persona_row(), persona_row(id="p011", split="test")]
     result = asyncio.run(calls_suite.run_calls(make_env(models, split="dev"), rows, []))
     assert [item["id"] for item in result.items] == ["p007"]
+
+
+def test_persona_ids_can_be_picked_for_a_debugging_run() -> None:
+    rows = [persona_row(), persona_row(id="p008")]
+    env = make_env(opt_out_models(), split="dev")
+    env.personas = frozenset({"p008"})
+    result = asyncio.run(calls_suite.run_calls(env, rows, []))
+    assert [item["id"] for item in result.items] == ["p008"]
+    args = runner.build_parser().parse_args(
+        ["--suite", "calls", "--persona", "p014", "--persona", "p023"]
+    )
+    assert args.persona == ["p014", "p023"]
 
 
 # --- the judge's agreement with human labels ------------------------------------------

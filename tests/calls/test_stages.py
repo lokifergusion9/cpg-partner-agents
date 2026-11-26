@@ -364,6 +364,57 @@ def test_a_named_time_that_cannot_be_booked_becomes_a_callback() -> None:
     assert progress.proposed_slot == datetime(2026, 11, 21, 9, 0, tzinfo=LA)
 
 
+@pytest.mark.parametrize(
+    "said",
+    [
+        "11 a.m.",  # PROPOSAL is Tuesday 17 Nov 11:00
+        "Tuesday at eleven",
+        "eleven o'clock",
+        "that time",
+        "then",
+        "11 works",
+    ],
+)
+def test_a_partner_who_agrees_and_restates_our_time_in_words_the_parser_misses_is_booked(
+    said: str,
+) -> None:
+    progress, directive = turn(handoff(), agrees_to_meeting=True, proposed_time=said)
+    assert directive.action == "confirm_booking"
+    assert progress.proposed_slot == PROPOSAL and progress.closing_outcome == "meeting_booked"
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "Thursday at two thirty",  # a different time with minutes in words: not read, ask again
+        "Wednesday at 9",
+        "five o'clock",
+        "sometime next week",
+        "later in the afternoon",
+    ],
+)
+def test_a_partner_who_agrees_but_names_another_unparsed_time_is_not_booked_at_ours(
+    said: str,
+) -> None:
+    progress, directive = turn(handoff(), agrees_to_meeting=True, proposed_time=said)
+    assert directive.action == "retry_once" and progress.stage == "handoff"
+    assert progress.closing_outcome is None
+
+
+def test_a_partner_who_names_their_own_time_in_words_is_booked_at_that_time() -> None:
+    # Test-split call p014: "Wednesday at ten works" after we offered another day. The parser
+    # read digits only, so the call ended incomplete although the partner had agreed.
+    progress, directive = turn(handoff(), agrees_to_meeting=True, proposed_time="Wednesday at ten")
+    assert directive.action == "confirm_booking"
+    assert progress.proposed_slot == datetime(2026, 11, 18, 10, 0, tzinfo=LA)
+    assert progress.closing_outcome == "meeting_booked"
+
+
+def test_an_unparsed_time_without_agreement_is_still_asked_again() -> None:
+    progress, directive = turn(handoff(), proposed_time="11 a.m.")  # no agrees_to_meeting
+    assert directive.action == "retry_once" and progress.closing_outcome is None
+
+
 def test_a_vague_time_never_books_a_meeting() -> None:
     progress, _ = turn(handoff(), proposed_time="sometime next week")
     progress, _ = turn(progress, proposed_time="maybe next week, not sure")

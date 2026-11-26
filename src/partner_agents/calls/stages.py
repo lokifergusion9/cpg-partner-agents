@@ -193,6 +193,14 @@ class _Step:
                 return _book(p)
             if slot is not None:
                 p.partner_time = slot
+                return _vague_time(p)
+            slot_offered = p.proposed_slot
+            if (
+                s.agrees_to_meeting is True
+                and slot_offered is not None
+                and restates_slot(s.proposed_time, slot_offered)
+            ):
+                return _book(p)  # "11 a.m. works": our own proposal, in words the parser misses
             return _vague_time(p)
         if s.agrees_to_meeting is True or s.interest == "positive":
             return _book(p)  # our proposal is accepted
@@ -208,6 +216,69 @@ class _Step:
 
 
 # --- helpers -------------------------------------------------------------------------
+
+
+_WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+_NUMBER_WORDS = {
+    w: n
+    for n, w in enumerate(
+        [
+            "one",
+            "two",
+            "three",
+            "four",
+            "five",
+            "six",
+            "seven",
+            "eight",
+            "nine",
+            "ten",
+            "eleven",
+            "twelve",
+        ],
+        start=1,
+    )
+}
+_TIME_WORDS = frozenset(
+    [
+        "tomorrow",
+        "next",
+        "week",
+        "weeks",
+        "month",
+        "later",
+        "sometime",
+        "maybe",
+        "whenever",
+        "morning",
+        "afternoon",
+        "evening",
+        "tonight",
+        "today",
+        "weekend",
+        "soon",
+    ]
+)
+
+
+def restates_slot(said: str, slot: datetime) -> bool:
+    """Does an unparsed ``proposed_time`` just repeat the slot we offered?
+
+    The classifier fills ``proposed_time`` even when a partner only accepts ("10 a.m. works"), and
+    the parser does not read "Monday at ten". Such a phrase counts as our own slot when it names no
+    other day or hour, and when it adds no other time ("next week", "afternoon"). A different or
+    vaguer time returns False, so the stage asks once more instead of booking the wrong slot.
+    """
+    words = re.findall(r"[a-z]+|\d+", said.lower())
+    days = [w for w in words if w in _WEEKDAYS]
+    if days and slot.strftime("%A").lower() not in days:
+        return False
+    hours = {int(w) for w in words if w.isdigit() and int(w) <= 24} | {
+        _NUMBER_WORDS[w] for w in words if w in _NUMBER_WORDS
+    }
+    if hours and not hours & {slot.hour, slot.hour % 12 or 12}:
+        return False
+    return not any(w in _TIME_WORDS for w in words)
 
 
 def _stage(playbook: CallPlaybook, name: str) -> PlaybookStage:

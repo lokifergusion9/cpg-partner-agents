@@ -102,6 +102,12 @@ def _build_groq(model: str, temperature: float, settings: Settings) -> BaseChatM
 
     if settings.groq_api_key is None:
         raise LLMConfigError("a groq model needs GROQ_API_KEY")
+    # gpt-oss reasons before it answers. At the default effort it often spends the whole budget
+    # thinking and returns an empty reply ("Failed to validate JSON", 0 of 4 long transcripts);
+    # at "low" the same four all passed. Other Groq models take no such option.
+    extra: dict[str, Any] = (
+        {"reasoning_effort": "low"} if model.startswith("openai/gpt-oss") else {}
+    )
     # Field names rather than aliases (model, api_key, timeout): mypy only knows the former.
     return ChatGroq(
         model_name=model,
@@ -109,6 +115,7 @@ def _build_groq(model: str, temperature: float, settings: Settings) -> BaseChatM
         groq_api_key=settings.groq_api_key,
         request_timeout=settings.llm_timeout_s,
         max_retries=0,
+        **extra,
     )
 
 
@@ -232,26 +239,28 @@ class _Pacer:
             await asyncio.sleep(start - now)
 
 
-_pacers: WeakKeyDictionary[asyncio.AbstractEventLoop, _Pacer | None] = WeakKeyDictionary()
+_pacers: WeakKeyDictionary[asyncio.AbstractEventLoop, dict[str, _Pacer]] = WeakKeyDictionary()
 
 
 @asynccontextmanager
-async def llm_slot(settings: Settings | None = None) -> AsyncIterator[None]:
+async def llm_slot(settings: Settings | None = None, provider: str = "") -> AsyncIterator[None]:
     """Hold one of ``LLM_MAX_CONCURRENCY`` slots for the duration of a model call.
 
     With ``LLM_RPM_LIMIT`` set, each call (a retry counts as one) also waits its turn so that
     starts are spaced evenly, which keeps a free-tier requests-per-minute limit from answering 429.
+    Each provider has its own pacer: a Gemini quota says nothing about Groq or a local Ollama.
     """
     loop = asyncio.get_running_loop()
+    active = settings or get_settings()
     semaphore = _semaphores.get(loop)
     if semaphore is None:
-        active = settings or get_settings()
         semaphore = _semaphores[loop] = asyncio.Semaphore(active.llm_max_concurrency)
-        rpm = active.llm_rpm_limit
-        _pacers[loop] = _Pacer(rpm, loop) if rpm > 0 else None
     async with semaphore:
-        pacer = _pacers.get(loop)
-        if pacer is not None:
+        if active.llm_rpm_limit > 0:
+            pacers = _pacers.setdefault(loop, {})
+            pacer = pacers.get(provider)
+            if pacer is None:
+                pacer = pacers[provider] = _Pacer(active.llm_rpm_limit, loop)
             await pacer.wait()
         yield
 
@@ -377,11 +386,22 @@ def _retry_messages(raw: AIMessage | None, detail: str) -> list[BaseMessage]:
     return [raw, note] if raw is not None else [note]
 
 
-async def _call(runnable: Any, conversation: Sequence[BaseMessage]) -> Any:
+def _structured_kwargs(model: BaseChatModel) -> dict[str, Any]:
+    """Provider-specific options for ``with_structured_output``.
+
+    Groq's default is forced tool calling, which gpt-oss answers with no tool call about one time
+    in three ("Tool choice is required, but model did not call a tool"); its schema mode does not.
+    """
+    if type(model).__name__ == "ChatGroq":
+        return {"method": "json_schema"}
+    return {}
+
+
+async def _call(runnable: Any, conversation: Sequence[BaseMessage], provider: str = "") -> Any:
     """One model call: bounded by the concurrency slot, retried on 429 / 5xx / timeouts."""
 
     async def once() -> Any:
-        async with llm_slot():
+        async with llm_slot(provider=provider):
             return await runnable.ainvoke(list(conversation))
 
     return await retry_async(once, policy=RETRY_POLICY)
@@ -396,7 +416,9 @@ async def _call_chain(
     """The first reply any candidate gives, and the label of the candidate that gave it."""
     for index, candidate in enumerate(candidates):
         try:
-            return await _call(make_runnable(candidate.model), conversation), candidate.label
+            provider = candidate.label.partition(":")[0]
+            reply = await _call(make_runnable(candidate.model), conversation, provider)
+            return reply, candidate.label
         except Exception as exc:
             if index + 1 == len(candidates) or not is_fallback_worthy(exc):
                 raise
@@ -466,7 +488,9 @@ async def invoke_structured[T: BaseModel](
         return hit
 
     def make_runnable(candidate_model: BaseChatModel) -> Any:
-        return candidate_model.with_structured_output(schema, include_raw=True)
+        return candidate_model.with_structured_output(
+            schema, include_raw=True, **_structured_kwargs(candidate_model)
+        )
 
     conversation = list(messages)
     for attempt in (1, 2):
