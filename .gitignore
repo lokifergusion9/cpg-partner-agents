@@ -28,6 +28,8 @@ eval/.cache/
 
 # OAuth credentials and tokens (HLD §10)
 *token*.json
+# eval reports have "chunk_tokens" in their names, not credentials
+!eval/results/*.json
 credentials*.json
 client_secret*.json
 
