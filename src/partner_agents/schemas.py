@@ -357,6 +357,7 @@ class CallProgress(BaseModel):  # the stage machine's state (pure data)
     closing_outcome: CallOutcome | None = None  # the outcome the call ends with after closing
     open_question: bool = False  # a partner question still to answer before signing off
     partner_time: AwareDatetime | None = None  # a time the partner named that was not bookable
+    deferred_questions: int = 0  # questions in a row that no approved fact answered
 
 
 class CallRecord(BaseModel):

@@ -10,6 +10,7 @@ from partner_agents.calls.scheduler import zone
 from partner_agents.calls.stages import (
     CallEnded,
     advance,
+    category_mismatch,
     first_directive,
     matching_facts,
     select_facts,
@@ -283,6 +284,44 @@ def test_a_territory_shared_early_is_checked_when_qualification_starts() -> None
     assert progress.outcome == "disqualified"
 
 
+def test_a_no_from_a_partner_in_another_category_is_retried_once_then_disqualifies() -> None:
+    """p019: "we only carry dairy and eggs ... not interested". The retry stays (a related
+    category such as "biscuits" must not end the call on one word-level mismatch); the
+    final "no" is labelled `disqualified` instead of `not_interested`."""
+    first, directive = turn(
+        at("discovery"),
+        interest="negative",
+        slot_values={"categories": "dairy and eggs", "territory": "Northern California"},
+    )
+    assert (first.outcome, directive.action) == (None, "retry_once")
+    after, directive = turn(first, interest="negative")
+    assert (after.outcome, directive.action) == ("disqualified", "exit_politely")
+
+
+@pytest.mark.parametrize(
+    ("slots", "outcome"),
+    [
+        pytest.param({}, "not_interested", id="no-category-shared"),
+        pytest.param({"categories": "cookies and crackers"}, "not_interested", id="same-category"),
+        pytest.param({"categories": "Cookie"}, "not_interested", id="plural-stem"),
+        pytest.param({"categories": "and"}, "not_interested", id="filler-only"),
+        pytest.param({"categories": "frozen meals"}, "disqualified", id="other-category"),
+    ],
+)
+def test_the_second_no_in_discovery_is_labelled_by_the_category(
+    slots: dict[str, str], outcome: str
+) -> None:
+    after, directive = turn(
+        at("discovery", retries_used={"discovery": 1}), interest="negative", slot_values=slots
+    )
+    assert (after.outcome, directive.action) == (outcome, "exit_politely")
+
+
+def test_a_brand_category_with_no_usable_words_never_counts_as_a_mismatch() -> None:
+    assert category_mismatch("dairy and eggs", "the") is False
+    assert category_mismatch("dairy and eggs", "wheat-free cookies") is True
+
+
 def test_wants_other_category_is_a_polite_exit_in_any_stage() -> None:
     after, directive = turn(at("discovery"), wants_other_category="hot sauces")
     assert (after.outcome, directive.action) == ("disqualified", "exit_politely")
@@ -496,6 +535,72 @@ def test_a_question_is_answered_before_the_next_step() -> None:
 def test_a_question_no_fact_covers_gets_no_facts() -> None:
     _, directive = turn(at("pitch"), question="What margin do retailers make?")
     assert directive == Directive(action="answer_question", fact_ids=[])
+
+
+NO_FACT_QUESTION = "What does the brand want to cover?"
+
+
+def test_the_first_unanswerable_question_delays_the_step_and_is_counted() -> None:
+    after, directive = turn(at("opening"), question=NO_FACT_QUESTION, right_person=True)
+    assert directive == Directive(action="answer_question", fact_ids=[])
+    assert (after.stage, after.deferred_questions) == ("opening", 1)
+
+
+def test_the_second_unanswerable_question_in_a_row_lets_the_step_happen() -> None:
+    """p012: the same question each turn kept the call in `opening` for 22 turns."""
+    progress = at("opening", deferred_questions=1)
+    after, directive = turn(progress, question=NO_FACT_QUESTION, right_person=True, good_time=True)
+    assert (after.stage, directive.action) == ("discovery", "discover")
+    assert after.deferred_questions == 2
+    # and it keeps moving while the partner keeps asking
+    after, directive = turn(after, question=NO_FACT_QUESTION, interest="positive")
+    assert (after.stage, directive.action) == ("qualification", "ask_slot")
+
+
+def test_a_fact_backed_answer_or_a_turn_without_a_question_resets_the_count() -> None:
+    answered, directive = turn(
+        at("pitch", deferred_questions=1), question="What is the shelf life of the cookies?"
+    )
+    assert directive.fact_ids == ["F-3"] and answered.deferred_questions == 0
+    quiet, _ = turn(at("discovery", deferred_questions=1), interest="positive")
+    assert quiet.deferred_questions == 0
+
+
+def test_a_turn_that_returns_early_still_breaks_the_run_of_deferred_questions() -> None:
+    """An "are you an AI?" turn between two unanswerable questions makes them not consecutive."""
+    progress = at("discovery", deferred_questions=1)
+    after, directive = turn(progress, asks_if_ai=True)
+    assert (directive.action, after.deferred_questions) == ("disclose_ai", 0)
+    again, directive = turn(after, question=NO_FACT_QUESTION)
+    assert (directive.action, again.deferred_questions) == ("answer_question", 1)
+
+
+def test_closing_answers_one_unanswerable_question_then_signs_off_on_the_repeat() -> None:
+    """p012: after the booking the partner asked the same question 6 more times."""
+    closing = at("closing", closing_outcome="meeting_booked")
+    after, directive = turn(closing, question=NO_FACT_QUESTION)
+    assert (after.stage, directive.action, after.deferred_questions) == (
+        "closing",
+        "answer_question",
+        1,
+    )
+    after, directive = turn(after, question=NO_FACT_QUESTION)
+    assert (after.stage, after.outcome, directive.action) == ("ended", "meeting_booked", "close")
+
+
+def test_closing_a_fact_backed_answer_resets_and_an_open_question_is_not_counted() -> None:
+    closing = at("closing", closing_outcome="meeting_booked", deferred_questions=1)
+    after, directive = turn(closing, question="What is the shelf life of the cookies?")
+    assert directive.fact_ids == ["F-3"] and after.deferred_questions == 0
+    pending = at("closing", closing_outcome="meeting_booked", open_question=True)
+    after, directive = turn(pending)
+    assert (after.deferred_questions, directive.action) == (0, "answer_question")
+
+
+def test_a_question_that_arrives_with_the_booking_does_not_start_the_closing_count() -> None:
+    progress = handoff(deferred_questions=1)
+    after, _ = turn(progress, agrees_to_meeting=True, question=NO_FACT_QUESTION)
+    assert after.stage == "closing" and after.open_question and after.deferred_questions == 0
 
 
 def test_max_turns_ends_the_call_as_incomplete() -> None:

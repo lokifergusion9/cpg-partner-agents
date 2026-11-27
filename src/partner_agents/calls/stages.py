@@ -36,6 +36,7 @@ from partner_agents.schemas import (
 
 PITCH_FACTS = 3  # at most this many facts in a pitch or an answer
 MIN_PITCH_FACTS = 2  # a pitch is padded with the first facts up to this many
+MAX_DEFERRALS = 2  # in a row, partner questions no fact answers: the 2nd lets the step happen too
 
 _BOOKED: dict[str, CallOutcome] = {
     "meeting": "meeting_booked",
@@ -80,6 +81,8 @@ def advance(
         if name in slots.slots and value.strip():
             p.slots[name] = value.strip()
     p.in_rush = p.in_rush or signals.in_rush
+    if not signals.question:
+        p.deferred_questions = 0  # "in a row": any turn without a question breaks the run
     if p.recovering:
         p.recovering = False
         if _negative(signals):
@@ -103,8 +106,18 @@ def advance(
     if signals.question and after.outcome is None and p.stage != "closing":
         if directive.action == "confirm_booking":
             after.open_question = True
+            after.deferred_questions = 0  # closing counts its own
         else:
-            return p, _answer(brand, signals.question)
+            answer = _answer(brand, signals.question)
+            if answer.fact_ids:
+                p.deferred_questions = 0
+                return p, answer
+            p.deferred_questions += 1
+            if p.deferred_questions < MAX_DEFERRALS:
+                return p, answer
+            # The same kind of question again, still with no fact: the call moves on.
+            after.deferred_questions = p.deferred_questions
+            return after, directive
     return after, directive
 
 
@@ -151,7 +164,11 @@ class _Step:
             p.stage = "qualification"
             return self.next_slot(p)
         if _negative(self.s):
-            return _retry_or_end(p, "not_interested")
+            # The retry stays; only the label of the final "no" depends on the category, so a
+            # partner in a related category ("biscuits") is asked once more before the exit.
+            categories = p.slots.get("categories")
+            mismatch = categories is not None and category_mismatch(categories, self.brand.category)
+            return _retry_or_end(p, "disqualified" if mismatch else "not_interested")
         return p, Directive(action="discover")
 
     def qualification(self, p: CallProgress) -> tuple[CallProgress, Directive]:
@@ -211,7 +228,13 @@ class _Step:
     def closing(self, p: CallProgress) -> tuple[CallProgress, Directive]:
         if self.s.question or p.open_question:
             p.open_question = False
-            return p, _answer(self.brand, self.s.question or "")
+            answer = _answer(self.brand, self.s.question or "")
+            if self.s.question:
+                p.deferred_questions = 0 if answer.fact_ids else p.deferred_questions + 1
+                if p.deferred_questions >= MAX_DEFERRALS:
+                    # The same unanswerable question again: sign off instead of looping.
+                    return _end(p, p.closing_outcome or "incomplete", "close")
+            return p, answer
         return _end(p, p.closing_outcome or "incomplete", "close")
 
 
@@ -380,6 +403,18 @@ def select_facts(brand: BrandProfile, slots: dict[str, str]) -> list[str]:
         if fact.id not in chosen:
             chosen.append(fact.id)
     return chosen
+
+
+_FILLER = frozenset({"and", "or", "the", "of", "for", "a", "an", "in", "only", "mostly"})
+
+
+def category_mismatch(carried: str, brand_category: str) -> bool:
+    """The partner's categories share no word with the brand's category ("dairy and eggs" vs
+    "wheat-free cookies"). Any shared word counts as a possible fit, so this errs towards asking
+    again rather than ending a call on a fuzzy match."""
+    ours = _stems(set(_WORD.findall(brand_category.lower())) - _FILLER)
+    theirs = _stems(set(_WORD.findall(carried.lower())) - _FILLER)
+    return bool(ours) and bool(theirs) and not ours & theirs
 
 
 def territory_fits(territory: str, regions: list[str]) -> bool:
