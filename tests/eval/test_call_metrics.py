@@ -219,6 +219,10 @@ def test_without_enough_agreement_the_soft_rules_are_indicative() -> None:
     assert call_metrics(results, PLAYBOOK)["soft_rules_indicative"] is True  # no labels at all
     low = call_metrics(results, PLAYBOOK, agreement=JudgeAgreement(0.75, 15, 40))
     assert low["soft_rules_indicative"] is True
+    few = call_metrics(results, PLAYBOOK, agreement=JudgeAgreement(0.95, 10, 90))
+    assert few["soft_rules_indicative"] is True  # high agreement, but on only 10 of 15 calls
+    enough = call_metrics(results, PLAYBOOK, agreement=JudgeAgreement(0.8, 15, 100))
+    assert enough["soft_rules_indicative"] is False
     unlabelled = call_metrics(results, PLAYBOOK, agreement=JudgeAgreement(None, 0, 0))
     assert unlabelled["soft_rules_indicative"] is True and unlabelled["judge_agreement"] is None
 

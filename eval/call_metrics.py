@@ -15,6 +15,8 @@ from partner_agents.prompts.judge import CallJudgement
 from partner_agents.schemas import CallPlaybook, CallRecord, CallTurn, PlaybookRule
 
 STAGE_ORDER = ("opening", "discovery", "qualification", "pitch", "handoff", "closing", "ended")
+MIN_LABELLED_CALLS = 15  # agreement on fewer hand-labelled calls never validates the judge
+AGREEMENT_FLOOR = 0.8
 
 
 @dataclass(frozen=True)
@@ -255,7 +257,8 @@ def call_metrics(
         "judged_calls": len(judged),
         "soft_rules_indicative": agreement is None
         or agreement.agreement is None
-        or agreement.agreement < 0.8,
+        or agreement.labelled_calls < MIN_LABELLED_CALLS
+        or agreement.agreement < AGREEMENT_FLOOR,
         "turns_per_call_median": median([len(r.record.turns) for r in results]),
         "tokens_per_call": {role: count / n for role, count in sorted(tokens.items())} if n else {},
         "turn_ms_p50": percentile(turn_ms, 50),

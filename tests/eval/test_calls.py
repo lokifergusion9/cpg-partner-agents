@@ -106,7 +106,7 @@ def test_the_suite_plays_a_persona_judges_the_call_and_reports_the_numbers() -> 
     assert metrics["soft_rule_pass_rate"]["U-EMP-1"] == {"pass_rate": 1.0, "n": 1}
     assert metrics["soft_rules_indicative"] is True  # no labelled transcripts yet
     assert metrics["turn_ms_p50"] is not None  # the turns were timed
-    assert any("no human-labelled" in note for note in result.notes)
+    assert any("0 of 15 transcripts are human-labelled" in note for note in result.notes)
     item = result.items[0]
     assert item["ok"] is True and item["turns"] == 3
     assert [line["speaker"] for line in item["transcript"]] == ["agent", "partner", "agent"]
@@ -226,13 +226,14 @@ def test_judge_agreement_counts_every_human_verdict_and_a_failed_judge_as_all_wr
     assert agreement == JudgeAgreement(agreement=2 / 5, labelled_calls=2, verdicts=5)
 
 
-def test_agreement_above_the_bar_makes_the_soft_rules_firm() -> None:
+def test_perfect_agreement_on_too_few_labels_does_not_make_the_soft_rules_firm() -> None:
     row = label_row("L01", {"U-EMP-1": "pass"}, agreed=False)
     models = opt_out_models(judge=ScriptedChatModel.scripted(all_pass(), all_pass()))
     result = asyncio.run(calls_suite.run_calls(make_env(models), [persona_row()], [row]))
     assert result.metrics["judge_agreement"] == 1.0
     assert result.metrics["judge_agreement_calls"] == 1
-    assert result.metrics["soft_rules_indicative"] is False
+    assert result.metrics["soft_rules_indicative"] is True  # 1 of 15 labelled calls
+    assert any("1 of 15 transcripts are human-labelled" in note for note in result.notes)
 
 
 # --- the label sheet ------------------------------------------------------------------
@@ -254,6 +255,19 @@ def test_the_label_sheet_is_rejected_until_a_human_fills_it_in(tmp_path: Path) -
     row["partner_agreed_to_time"] = False
     sheet.write_text(json.dumps(row) + "\n", encoding="utf-8")
     assert load_call_labels(sheet)[0].labels["U-EMP-1"] == "pass"
+
+
+def test_a_label_sheet_never_overwrites_a_file_that_has_content(tmp_path: Path) -> None:
+    sheet = tmp_path / "call_labels.jsonl"
+    sheet.write_text('{"id": "L01"}\n', encoding="utf-8")
+    env = make_env(opt_out_models())
+    env.label_sheet = sheet
+    with pytest.raises(FileExistsError, match="would be overwritten"):
+        asyncio.run(calls_suite.run_calls(env, [persona_row()], []))
+    assert sheet.read_text(encoding="utf-8") == '{"id": "L01"}\n'
+    sheet.write_text("", encoding="utf-8")  # an empty file is fine to fill
+    asyncio.run(calls_suite.run_calls(env, [persona_row()], []))
+    assert sheet.stat().st_size > 0
 
 
 def test_the_committed_label_file_has_no_invented_labels() -> None:

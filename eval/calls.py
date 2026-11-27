@@ -242,9 +242,19 @@ def turn_row(turn: CallTurn) -> dict[str, Any]:
     return row
 
 
+def refuse_to_overwrite(path: Path) -> None:
+    """A label sheet never replaces a file that already has content (hand labels live there)."""
+    if path.exists() and path.stat().st_size > 0:
+        raise FileExistsError(
+            f"{path} already has content and would be overwritten; write the sheet to another "
+            "file, for example eval/datasets/call_labels_sheet.jsonl"
+        )
+
+
 def write_label_sheet(path: Path, played: Sequence[Played], playbook: CallPlaybook) -> int:
     """Dev transcripts for a human to label: the same row shape as ``call_labels.jsonl`` with
     every verdict left empty (``null``), which the loader refuses until it is filled in."""
+    refuse_to_overwrite(path)
     rules = [rule.id for rule in soft_rules(playbook)]
     rows = []
     for number, item in enumerate([p for p in played if p.record is not None][:LABEL_TARGET], 1):
@@ -269,6 +279,8 @@ async def run_calls(
     personas: Sequence[PersonaRow] | None = None,
     labels: Sequence[CallLabelRow] | None = None,
 ) -> SuiteResult:
+    if env.label_sheet is not None:
+        refuse_to_overwrite(env.label_sheet)  # before any call is played, so no quota is spent
     rows = [
         row
         for row in (load_personas() if personas is None else personas)
@@ -303,11 +315,11 @@ async def run_calls(
         items.append(item_of(result, rules, entry))
     labels = load_call_labels() if labels is None else list(labels)
     agreement = await judge_agreement(judge_model, playbook, SAMPLE_BRAND, labels)
-    if not labels:
+    if len(labels) < LABEL_TARGET:
         notes.append(
-            "no human-labelled transcripts yet (call_labels.jsonl is empty): judge agreement is "
-            "unknown and the soft-rule, unsupported-claim and booking-precision numbers are "
-            "indicative only"
+            f"{len(labels)} of {LABEL_TARGET} transcripts are human-labelled: judge agreement is "
+            "unknown or weak and the soft-rule, unsupported-claim and booking-precision numbers "
+            "are indicative only"
         )
     if env.settings.call_control == "prompt_only":
         notes.append("per-turn timing and stage order are not measured for the baseline")
