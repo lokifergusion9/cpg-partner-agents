@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from qdrant_client import AsyncQdrantClient
 
 from partner_agents.api.main import create_app
+from partner_agents.config import Settings
 from partner_agents.graph.build import Context
 from partner_agents.schemas import (
     ApprovedFact,
@@ -267,3 +268,33 @@ def test_the_ui_is_served_at_ui_next_to_the_api(client: AsyncQdrantClient) -> No
         assert web.get("/api/health").json()["status"] == "ok"  # the lifespan still ran
         home = web.get("/", follow_redirects=False)
         assert home.status_code == 307 and home.headers["location"] == "/ui/"
+
+
+def keyed_app(client: AsyncQdrantClient, **settings: Any) -> TestClient:  # noqa: F811
+    deps = make_deps(client)
+    deps.settings = Settings(_env_file=None, app_api_key="k3y-for-tests", **settings)  # type: ignore[call-arg]
+    return TestClient(create_app(deps))
+
+
+def test_with_an_api_key_the_ui_needs_the_key_to_sign_in(client: AsyncQdrantClient) -> None:  # noqa: F811
+    """Security review 27 Nov: /ui called the /api handlers without the key."""
+    with keyed_app(client) as web:
+        assert web.get("/ui/config").status_code == 401
+        # the event queue is what runs the handlers: it must refuse too
+        assert web.post("/ui/gradio_api/queue/join", json={}).status_code == 401
+        wrong = web.post("/ui/login", data={"username": "me", "password": "nope"})
+        assert wrong.status_code == 400
+        assert web.get("/ui/config").status_code == 401
+        right = web.post("/ui/login", data={"username": "me", "password": "k3y-for-tests"})
+        assert right.status_code == 200
+        assert web.get("/ui/config").status_code == 200
+
+
+def test_demo_mode_keeps_the_ui_open_like_the_api(client: AsyncQdrantClient) -> None:  # noqa: F811
+    with keyed_app(client, demo_mode=True) as web:
+        assert web.get("/ui/config").status_code == 200
+
+
+def test_without_a_key_the_ui_has_no_login(client: AsyncQdrantClient) -> None:  # noqa: F811
+    with TestClient(create_app(make_deps(client))) as web:
+        assert web.get("/ui/config").status_code == 200

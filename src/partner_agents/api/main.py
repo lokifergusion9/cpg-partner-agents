@@ -4,7 +4,8 @@
 from settings on startup, so importing this module stays cheap.
 """
 
-from collections.abc import AsyncIterator
+import secrets
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 
 import gradio as gr
@@ -62,8 +63,30 @@ def create_app(
 
         active = settings or (deps.settings if deps else get_settings())
         ui = build_ui(lambda: app.state.ctx, demo_mode=active.demo_mode)
-        app = gr.mount_gradio_app(app, ui, path="/ui", ssr_mode=False)
+        app = gr.mount_gradio_app(
+            app,
+            ui,
+            path="/ui",
+            ssr_mode=False,
+            auth=ui_auth(active),
+            auth_message="Sign in with any user name and the app's API key as the password.",
+        )
     return app
+
+
+def ui_auth(settings: Settings) -> Callable[[str, str], bool] | None:
+    """The UI calls the same handlers as ``/api``, so it needs the same key (HLD §7, §12).
+
+    No key, or demo mode (open by design, as for ``/api``), means no login page.
+    """
+    if settings.app_api_key is None or settings.demo_mode:
+        return None
+    expected = settings.app_api_key.get_secret_value().encode()
+
+    def check(username: str, password: str) -> bool:
+        return secrets.compare_digest(password.encode(), expected)
+
+    return check
 
 
 app = create_app()

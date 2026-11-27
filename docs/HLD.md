@@ -768,7 +768,7 @@ A cleanup job runs on startup (the FastAPI lifespan, after the MongoDB indexes) 
 | `LANGFUSE_PUBLIC_KEY` / `_SECRET_KEY` / `_HOST` | — | tracing is enabled when both keys are set; needs `uv sync --extra tracing` (ADR-029) |
 | `LOG_LEVEL` | `INFO` | `DEBUG` \| `INFO` \| `WARNING` \| `ERROR`; contact values are redacted at `INFO`+ |
 | `STRICT_NODES` | `false` | `true` makes `timed_node` re-raise unexpected exceptions instead of recording a `StageError` (tests, debugging) |
-| `APP_API_KEY` | — | protects `/api` |
+| `APP_API_KEY` | — | protects `/api` (`X-API-Key` header) and `/ui` (Gradio login page: any user name, the key as password). Off in `DEMO_MODE` |
 | `DEMO_MODE` | `false` | forces outbox + mock voice, caps `max_results` at 5, caps simulated calls at 3 per user per hour |
 
 **Demo mode (T-31).** `DEMO_MODE=true` does all of this: `Settings` forces `OUTREACH_MODE=outbox` (even `gmail_send` without an allowlist is then accepted, because nothing is sent) and `VOICE_PROVIDER=mock`; `charlie_route` caps `discovery.max_results` at `config.DEMO_MAX_RESULTS` (5); the API skips the `X-API-Key` check; the UI shows a banner (`ui.app.DEMO_BANNER`), hides the user id box and gives each page load an anonymous id (`init_session`), and saves the fictional sample brand (`demo.SAMPLE_BRAND`, "Hearthside Crumbs", six approved facts, reserved `.example` domain) under that id so drafting works at once. The cap on simulated calls arrives with the call agent (M6).
@@ -821,6 +821,7 @@ Every node is wrapped by a decorator (`observability.timed_node`) that records `
 - **Hugging Face Space, Docker SDK.** A single container running uvicorn on port 7860, with one worker. Gradio is mounted on FastAPI at `/ui`, and `/` redirects to `/ui`.
 - **Image.** `python:3.12-slim` + uv. The embedding model is downloaded at **build** time, so cold starts do not download it. The tiktoken encoding is pre-cached as well.
 - **Secrets.** Provider keys, `QDRANT_*`, `MONGODB_URI`, `LANGFUSE_*` and `APP_API_KEY` live in the Space settings. `DEMO_MODE=true` on the public Space.
+- **The UI uses the same key as the API (security review, 27 Nov).** The Gradio app at `/ui` calls the same handlers as `/api` and takes `user_id` from the client, so before this fix a keyed, non-demo deployment was open through `/ui`. `api/main.ui_auth` now mounts Gradio with `auth=` when `APP_API_KEY` is set and `DEMO_MODE` is off: the password is compared to the key with `secrets.compare_digest`; Gradio then refuses `/ui/config` and the event queue without a login (tests in `tests/ui/test_app.py`). Any key holder can still type any `user_id`, exactly as on `/api`: the key is one shared operator key, not per-user accounts.
 - **External services.** Qdrant Cloud free cluster, MongoDB Atlas M0, Langfuse Cloud (free). Free tiers sleep or limit; the UI shows a warm-up note.
 - **CI.** GitHub Actions run ruff, mypy and pytest on every push. Deploy is a manual push to the Space remote after CI is green.
 
