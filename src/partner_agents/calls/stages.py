@@ -106,6 +106,7 @@ def advance(
     if signals.question and after.outcome is None and p.stage != "closing":
         if directive.action == "confirm_booking":
             after.open_question = True
+            after.open_question_text = signals.question  # so closing can answer it
             after.deferred_questions = 0  # closing counts its own
         else:
             answer = _answer(brand, signals.question)
@@ -227,11 +228,16 @@ class _Step:
 
     def closing(self, p: CallProgress) -> tuple[CallProgress, Directive]:
         if self.s.question or p.open_question:
-            p.open_question = False
-            answer = _answer(self.brand, self.s.question or "")
+            # The question that came with the booking is answered too, not dropped when a new
+            # one arrives: one answer line, with the facts that match either question.
+            earlier = p.open_question_text if p.open_question else None
+            texts = [text for text in (earlier, self.s.question) if text]
+            p.open_question, p.open_question_text = False, None
+            answer = Directive(action="answer_question", fact_ids=matching_facts(self.brand, texts))
             if self.s.question:
-                p.deferred_questions = 0 if answer.fact_ids else p.deferred_questions + 1
-                if p.deferred_questions >= MAX_DEFERRALS:
+                new_has_facts = bool(matching_facts(self.brand, [self.s.question]))
+                p.deferred_questions = 0 if new_has_facts else p.deferred_questions + 1
+                if p.deferred_questions >= MAX_DEFERRALS and not earlier:
                     # The same unanswerable question again: sign off instead of looping.
                     return _end(p, p.closing_outcome or "incomplete", "close")
             return p, answer

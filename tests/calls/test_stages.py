@@ -538,6 +538,7 @@ def test_a_question_no_fact_covers_gets_no_facts() -> None:
 
 
 NO_FACT_QUESTION = "What does the brand want to cover?"
+SHELF_LIFE = "What is the shelf life of the cookies?"  # fact F-3
 
 
 def test_the_first_unanswerable_question_delays_the_step_and_is_counted() -> None:
@@ -595,6 +596,34 @@ def test_closing_a_fact_backed_answer_resets_and_an_open_question_is_not_counted
     pending = at("closing", closing_outcome="meeting_booked", open_question=True)
     after, directive = turn(pending)
     assert (after.deferred_questions, directive.action) == (0, "answer_question")
+
+
+def test_the_question_that_came_with_the_booking_is_answered_with_its_facts() -> None:
+    """Before 27 Nov closing answered it with no facts: only a flag was kept, not the text."""
+    booked, _ = turn(handoff(), agrees_to_meeting=True, question=SHELF_LIFE)
+    assert booked.open_question_text == SHELF_LIFE
+    after, directive = turn(booked)
+    assert directive == Directive(action="answer_question", fact_ids=["F-3"])
+    assert (after.open_question, after.open_question_text) == (False, None)
+
+
+def test_a_new_question_in_closing_does_not_drop_the_one_from_the_booking() -> None:
+    pending = at(
+        "closing",
+        closing_outcome="meeting_booked",
+        open_question=True,
+        open_question_text=SHELF_LIFE,
+        deferred_questions=1,
+    )
+    after, directive = turn(pending, question=NO_FACT_QUESTION)
+    assert (after.stage, directive.action, directive.fact_ids) == (
+        "closing",
+        "answer_question",
+        ["F-3"],
+    )
+    # the new one had no fact, so it counts (1 -> 2), but the call does not sign off on a turn
+    # that still owed the partner an answer to the earlier question
+    assert after.deferred_questions == 2 and not after.open_question
 
 
 def test_a_question_that_arrives_with_the_booking_does_not_start_the_closing_count() -> None:
