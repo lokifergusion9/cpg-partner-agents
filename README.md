@@ -4,7 +4,7 @@ A multi-agent assistant that finds B2B partners (retailers, distributors, broker
 
 It runs on free tiers and local models, uses public data only, and ships with an eval suite so that quality is measured instead of claimed.
 
-> **Status (2026-11-26): work in progress.** Milestones M0 to M7 are done in code. The eval baselines (M8) are mostly recorded; the call-agent test split, the end-to-end suite and the ablation write-up are still running, and the public demo, Docker image and demo video (M9) are not built yet. See [Status](#status) for what is measured and what is not.
+> **Status (2026-11-27): work in progress, not yet v1.** Milestones M0 to M7 are done in code and the Docker image builds. Most eval baselines are recorded, including two targets that were **missed** (call outcome accuracy and end-to-end latency and yield, see [Results](#results-so-far)). The public demo, the demo video and the final re-run after the latest call-agent fixes are not done. See [Status](#status) for what is measured and what is not.
 
 ## What it does
 
@@ -68,12 +68,22 @@ uv run python -m partner_agents.cli ask "what is a slotting fee?"
 uv run python -m partner_agents.cli scout "cookie brokers in California"
 ```
 
+Or run the image (CPU-only, about 3 GB, embedding model and knowledge base baked in):
+
+```bash
+docker build -t cpg-partner-agents .
+docker run -p 7860:7860 -e LLM_PROVIDER=fake -e DEMO_MODE=true cpg-partner-agents   # no keys, scripted model
+# with a real model: docker run -p 7860:7860 --env-file .env cpg-partner-agents
+```
+
+`DEMO_MODE=true` forces the outbox and the mock voice caller and caps results at 5. The image was tested with the fake model only; a run with real keys is still to be checked.
+
 Everything else is optional and off by default: Qdrant and MongoDB fall back to local and in-memory stores, Langfuse tracing and local speech (Whisper and Piper) are extras, and search can use DuckDuckGo instead of Tavily (`SEARCH_PROVIDER=ddg`).
 
 ## Tests and evals
 
 ```bash
-uv run pytest                        # about 1,580 offline tests, no API keys needed
+uv run pytest                        # about 1,600 offline tests, no API keys needed
 uv run ruff check . && uv run mypy src
 uv run python -m eval.run --suite routing        # also: extraction, retrieval, injection, kb, calls, e2e
 uv run python -m eval.run --suite calls --split dev --roles simulator=groq:openai/gpt-oss-20b,judge=groq:openai/gpt-oss-20b
@@ -96,17 +106,30 @@ Model: `gemini-3.5-flash-lite` on the free tier. Datasets are small and written 
 | Injection (9 attacks, 31 benign pages) | Attack success / false-positive rate | 0 / 0 | 0 / 0.05 |
 | Knowledge base (25 questions) | Citation accuracy / abstention | 0.85 (17/20) / 1.00 (5/5) | 0.85 / 0.80 |
 | Retrieval (26 pages) | Evidence recall, hybrid | 1.000 | 0.90 |
-| Calls, dev split (10 personas) | Outcome accuracy | 0.80, same before and after the handoff fix | 0.85 |
+| Calls, test split (20 personas) | Outcome accuracy | **0.700 (14/20), target missed** | 0.85 |
 | | Hard-rule violations | 0 | 0 |
-| | Opt-out compliance | 1.0 (1/1) | 1.0 |
+| | Opt-out compliance / booking precision | 1.0 (2/2) / 1.0 (4/4) | 1.0 / 0.95 |
+| Calls, dev split (10 personas) | Outcome accuracy | 0.80, same before and after the handoff fix | 0.85 |
+| End to end (10 live queries) | Latency p50 / p95 | **73.7 s / 118 s, target missed** | p95 45 s |
+| | Median leads / verified leads per query | **3 / 1, target missed** | 5 |
+
+**Ablations** (extraction: 30 pages, call control: 10 dev personas, one run each):
+
+| Switch | Result |
+|---|---|
+| Single prompt instead of the stage machine (`CALL_CONTROL=prompt_only`) | Same outcome accuracy (0.80 vs 0.80), but **0.25 of its lines broke a hard rule against 0** with the stage machine. It also booked a meeting for a partner who asked for a human. |
+| Do not follow contact pages | Email recall 0.737 to **0.474**: the largest effect of any switch tried |
+| Verification off | Email precision 1.000 to 0.941, recall 0.737 to 0.842. Verification costs recall and buys precision, and eligible hallucination stays 0 |
+| Chunk size 500 / 1500 tokens, evidence k 2 / 8 | No effect beyond run-to-run noise (about one email) on these short pages |
 
 Notes on what these numbers do and do not say:
 
-- Extraction recall is capped by the schema (one email and one phone per lead), and the one raw hallucination was caught by verification.
+- Extraction recall is capped by the schema (one email and one phone per lead), and verification caught the raw hallucinations; the raw rate varied between runs of the same model (0.06 and 0.18).
 - Hybrid retrieval beat vector-only by 0.42 recall under a stress setting (100-token chunks, k=1); at normal settings recall is saturated because the test pages are short.
-- The call numbers are from 10 development personas, one run each, with a simulated partner. One bug found by this run is fixed (an agreeing partner was not booked when they restated our slot in words); it fixed both affected calls, but accuracy did not move because two other calls went the other way (a long deflection loop and a stricter outcome than the label). Details are in the EVAL error analysis.
+- The end-to-end latency is mostly the free-tier request pacing (12 requests a minute) and slow sites, not model speed, so it says little about a paid provider. The low verified yield is the price of the verbatim-in-page rule.
+- The 6 missed calls on the test split are analysed in the EVAL error analysis: a time given in words, a deflection loop when a partner asks for facts the agent may not give, a partner who is not the right person, and a stricter label than the agent's outcome. Several of these were fixed after the test run (spoken hours, repeated unanswerable questions, a category mismatch label). **Those fixes came from reading test-split calls, so any test number after them is measured after tuning, and the clean before/after is the dev split.** They were checked on single calls, not yet on the full splits.
 - Judge-based call metrics (soft rules, unsupported claims) are indicative only: 15 hand-labelled transcripts are still needed to measure judge agreement.
-- **Not measured yet:** the call-agent test split (20 personas), the end-to-end suite on the live web (yield, latency), the single-prompt call baseline (A8), extraction F1 under different chunk and evidence settings, and the ablations that need a second provider.
+- **Not measured yet:** the re-run of the dev split after the latest fixes, extraction F1 per evidence mode, the "reply checks off" call ablation, and the ablations that need a second provider.
 
 ## Limitations
 
@@ -114,6 +137,8 @@ Notes on what these numbers do and do not say:
 - The gold labels for routing, extraction and personas are the author's and have not had a second reviewer.
 - Brokers with a findable site and a public contact are scarce, so the extraction set is skewed to retailers and distributors (13 retailers, 12 distributors, 4 brokers, 1 manufacturer).
 - Cloudflare-obfuscated email addresses are not decoded (2 of 30 test pages).
+- A partner who repeats a question the agent may not answer (it holds only approved facts) can still stall a call; the stage machine now moves on after the second repeat, but this is only checked on single simulated calls.
+- Datasets are small (10 to 80 items), each result is one run, and the free-tier model changes its output between runs, so differences of one item are noise.
 - The free-tier limits shape the project: Gemini allows about 500 requests a day and Groq 200K tokens a day, so eval runs are spread over several days.
 
 ## Repository
@@ -135,8 +160,8 @@ Stack: Python 3.12, uv, LangGraph, LangChain chat-model integrations (Gemini, Gr
 | M0 to M5: Charlie, Scout, Chase (email, outbox), API, Gradio UI, local stores | Done |
 | M6: call agent (simulate, live text; live voice optional) | Done |
 | M7: safety, tracing, caches, data expiry | Done in code. A security review is still due. |
-| M8: eval datasets, runner and baselines | Datasets, runner and most baselines done; calls test split, e2e and ablations in progress |
-| M9: Docker, public deploy, demo video | Not started |
+| M8: eval datasets, runner and baselines | Datasets, runner, baselines, the single-prompt comparison and the extraction ablations are done. The dev re-run after the latest call fixes and a few ablations are still open. |
+| M9: Docker, public deploy, demo video | Dockerfile done. Cloud services, the public Space and the video are not done. |
 
 ## Data and licence notes
 
