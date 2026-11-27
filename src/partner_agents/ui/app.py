@@ -22,6 +22,7 @@ from pydantic import ValidationError
 
 from partner_agents.demo import SAMPLE_BRAND
 from partner_agents.graph.build import Context, NothingToApprove, resume_turn, run_turn
+from partner_agents.graph.followup import FollowupAction
 from partner_agents.schemas import (
     ApprovalDecision,
     ApprovedFact,
@@ -33,6 +34,7 @@ from partner_agents.schemas import (
 )
 from partner_agents.ui.calls import (
     CallView,
+    decide_followup_selected,
     list_call_options,
     persona_options,
     play_turn,
@@ -399,6 +401,20 @@ def build_ui(get_ctx: Callable[[], Context], demo_mode: bool = False) -> gr.Bloc
         result = await voice_turn(get_ctx(), user_id, call_id, recording)
         return (*await call_update(user_id, call_id, result.view), result.audio, None)
 
+    async def on_followup(
+        user_id: str, call_id: str | None, action: FollowupAction
+    ) -> tuple[Any, ...]:
+        if not USER_ID.match(user_id):
+            return await on_calls_refresh(user_id, call_id)
+        view = await decide_followup_selected(get_ctx(), user_id, call_id, action)
+        return await call_update(user_id, call_id, view)
+
+    async def on_followup_approve(user_id: str, call_id: str | None) -> tuple[Any, ...]:
+        return await on_followup(user_id, call_id, "approve")
+
+    async def on_followup_reject(user_id: str, call_id: str | None) -> tuple[Any, ...]:
+        return await on_followup(user_id, call_id, "reject")
+
     async def on_live_start(user_id: str, call_id: str | None) -> tuple[Any, ...]:
         update = await on_live(user_id, call_id, None)
         return update[:-1]  # no text box to clear
@@ -512,6 +528,9 @@ def build_ui(get_ctx: Callable[[], Context], demo_mode: bool = False) -> gr.Bloc
                 voice_btn = gr.Button("Speak")
                 agent_audio = gr.Audio(label="Agent", autoplay=True, interactive=False)
             call_panel = gr.Markdown("")
+            with gr.Row():
+                followup_approve = gr.Button("Approve confirmation email")
+                followup_reject = gr.Button("Reject confirmation email")
 
         with gr.Tab("Runs"):
             runs_table = gr.Dataframe(
@@ -576,6 +595,8 @@ def build_ui(get_ctx: Callable[[], Context], demo_mode: bool = False) -> gr.Bloc
         for trigger in (call_send.click, call_msg.submit):
             trigger(on_live, [user_box, call_pick, call_msg], [*call_outputs, call_msg])
         voice_btn.click(on_voice, [user_box, call_pick, mic], [*call_outputs, agent_audio, mic])
+        followup_approve.click(on_followup_approve, [user_box, call_pick], call_outputs)
+        followup_reject.click(on_followup_reject, [user_box, call_pick], call_outputs)
         refresh_outbox.click(drafts_of, user_box, outbox_table)
         refresh_runs.click(runs_of, user_box, runs_table)
         load_btn.click(load_profile, user_box, fields)

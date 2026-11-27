@@ -607,6 +607,7 @@ All routes are under `/api` (docs at `/api/docs`). JSON in and out. `user_id` an
 | POST | `/calls/{call_id}/start` | — | `CallTurnResponse` (the opening line) |
 | POST | `/calls/{call_id}/turn` | `{text}` | `CallTurnResponse` |
 | POST | `/calls/{call_id}/simulate` | `?user_id` + `{persona_id}` | `CallRecord` (the full simulated call); 404 `persona_not_found` / `call_not_found`, 409 `call_already_started`, 502 `simulator_error`, 503 `simulator_unavailable` |
+| POST | `/calls/{call_id}/followup` | `?user_id` + `{action: "approve" \| "reject", edit?: {subject, body}}` | `OutreachDraft` as saved: the booked call's confirmation email, rejected or approved and dispatched like every draft (`dispatch_email`: outreach mode, allowlist; `outboxed` by default). The draft is found only through the caller's call record (`followup_draft_id`), never by draft id, so a chat draft waiting in a thread cannot be approved twice. An edit goes through `enforce_body` again. 404 `call_not_found` / `no_followup`, 409 `followup_decided`, 422 `edit_breaks_policy` (`graph/followup.py`; the Call tab has the same two buttons) |
 | GET | `/calls` | `?user_id&outcome?` | `list[CallRecord]` (turns omitted) |
 | GET | `/calls/{call_id}` | | `CallRecord` |
 | GET | `/health` | | `{status, llm, qdrant, mongo, search}` |

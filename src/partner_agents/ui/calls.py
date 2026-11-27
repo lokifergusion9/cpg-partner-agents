@@ -15,6 +15,7 @@ from partner_agents.calls.simulator import simulate_call
 from partner_agents.calls.speech import Audio, speak, transcribe
 from partner_agents.graph.build import Context
 from partner_agents.graph.call import CallNotActive, run_call_turn
+from partner_agents.graph.followup import FollowupAction, FollowupRefused, decide_followup
 from partner_agents.prompts.caller import format_slot
 from partner_agents.schemas import CallRecord, CallTurn, Lead
 
@@ -72,8 +73,21 @@ def transcript_messages(record: CallRecord) -> list[dict[str, str]]:
     return messages
 
 
+FOLLOWUP_STATES = {
+    "pending_approval": "waiting for approval. It is not sent.",
+    "rejected": "rejected. Nothing was sent.",
+    "outboxed": "approved and saved to the outbox (nothing was sent).",
+    "drafted_in_gmail": "approved and created as a draft in your Gmail (nothing was sent).",
+    "sent": "approved and sent.",
+    "failed": "approved, but delivery failed (see Outbox and history).",
+}
+
+
 def call_summary(
-    record: CallRecord | None, followup_to: str | None = None, timezone: str = "UTC"
+    record: CallRecord | None,
+    followup_to: str | None = None,
+    timezone: str = "UTC",
+    followup_status: str = "pending_approval",
 ) -> str:
     """The outcome badge, the slots panel, the meeting time (in ``timezone``) and the draft."""
     if record is None:
@@ -98,10 +112,10 @@ def call_summary(
         lines += ["", f"**Time agreed:** {when} ({timezone} time)"]
     if record.followup_draft_id:
         target = f" to {followup_to}" if followup_to else ""
+        state = FOLLOWUP_STATES.get(followup_status, followup_status)
         lines += [
             "",
-            f"**Confirmation email{target}:** draft `{record.followup_draft_id}`, waiting for "
-            "approval. It is not sent.",
+            f"**Confirmation email{target}:** draft `{record.followup_draft_id}`, {state}",
         ]
     return "\n".join(lines)
 
@@ -129,13 +143,39 @@ async def view_call(ctx: Context, user_id: str, call_id: str | None, notice: str
     record = await ctx.deps.repo.get_call(user_id, call_id) if call_id else None
     if record is None:
         return CallView([], "", notice or (NO_CALL if not call_id else "No such call."))
-    followup_to = None
+    followup_to, followup_status = None, "pending_approval"
     if record.followup_draft_id:
         draft = await ctx.deps.repo.get_draft(user_id, record.followup_draft_id)
-        followup_to = draft.recipient if draft else None
+        if draft is not None:
+            followup_to, followup_status = draft.recipient, draft.status
     brand = await ctx.deps.repo.get_profile(user_id)
-    summary = call_summary(record, followup_to, brand.timezone if brand else "UTC")
+    timezone = brand.timezone if brand else "UTC"
+    summary = call_summary(record, followup_to, timezone, followup_status)
     return CallView(transcript_messages(record), summary, notice)
+
+
+FOLLOWUP_REFUSALS = {
+    "no_followup": "This call has no confirmation email (it booked nothing, or the lead has "
+    "no verified email).",
+    "followup_decided": "The confirmation email was already decided.",
+}
+
+
+async def decide_followup_selected(
+    ctx: Context, user_id: str, call_id: str | None, action: FollowupAction
+) -> CallView:
+    """Approve or reject the selected call's confirmation email (PRD §10 step 9)."""
+    if not call_id:
+        return await view_call(ctx, user_id, None)
+    async with ctx.lock(f"call:{call_id}"):
+        try:
+            draft = await decide_followup(ctx.deps, user_id=user_id, call_id=call_id, action=action)
+            notice = f"Confirmation email {FOLLOWUP_STATES.get(draft.status, draft.status)}"
+        except LookupError:
+            notice = "No such call."
+        except FollowupRefused as exc:
+            notice = FOLLOWUP_REFUSALS.get(exc.code, str(exc))
+    return await view_call(ctx, user_id, call_id, notice)
 
 
 def _refusal(exc: CallNotActive) -> str:

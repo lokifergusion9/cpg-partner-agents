@@ -160,6 +160,38 @@ def error_code(response: Any) -> str:
     return str(response.json()["error"]["code"])
 
 
+def test_the_followup_route_approves_once_dispatches_to_the_outbox_and_checks_edits(
+    client: AsyncQdrantClient,  # noqa: F811
+) -> None:
+    http, call_id = simulating(client, BOOKING, BOOKING_TEXTS)
+    params = {"user_id": "u_1"}
+    url = f"/api/calls/{call_id}/followup"
+    with http:
+        none_yet = http.post(url, params=params, json={"action": "approve"})
+        assert (none_yet.status_code, error_code(none_yet)) == (404, "no_followup")
+        http.post(
+            f"/api/calls/{call_id}/simulate",
+            params=params,
+            json={"persona_id": "interested_broker"},
+        )
+        bad_edit = http.post(
+            url, params=params, json={"action": "approve", "edit": {"subject": "Hi", "body": "x"}}
+        )
+        assert (bad_edit.status_code, error_code(bad_edit)) == (422, "edit_breaks_policy")
+        other = http.post(url, params={"user_id": "u_2"}, json={"action": "approve"})
+        assert (other.status_code, error_code(other)) == (404, "call_not_found")
+        approved = http.post(url, params=params, json={"action": "approve"})
+        assert approved.status_code == 200
+        assert (approved.json()["status"], approved.json()["recipient"]) == (
+            "outboxed",
+            "buyer@acme.example",
+        )
+        twice = http.post(url, params=params, json={"action": "reject"})
+        assert (twice.status_code, error_code(twice)) == (409, "followup_decided")
+        bad_action = http.post(url, params=params, json={"action": "send"})
+        assert bad_action.status_code == 422
+
+
 def test_simulate_plays_a_persona_through_to_the_outcome(
     client: AsyncQdrantClient,  # noqa: F811
 ) -> None:

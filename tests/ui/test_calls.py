@@ -17,6 +17,7 @@ from partner_agents.ui.calls import (
     call_options,
     call_summary,
     check_badge,
+    decide_followup_selected,
     list_call_options,
     persona_options,
     play_turn,
@@ -151,6 +152,36 @@ def test_simulate_shows_the_transcript_the_outcome_the_slots_and_the_followup(
     assert "Tuesday 17 November at 11:00 am (America/Los_Angeles time)" in view.summary
     assert "to buyer@acme.example" in view.summary and "It is not sent." in view.summary
     assert "persona `interested_broker`" in view.summary
+
+
+def test_the_confirmation_email_is_approved_from_the_call_tab_into_the_outbox(
+    client: AsyncQdrantClient,  # noqa: F811
+) -> None:
+    ctx, call_id = make_ctx(client, BOOKING, BOOKING_TEXTS)
+    asyncio.run(simulate_selected(ctx, "u_1", call_id, "interested_broker"))
+    view = asyncio.run(decide_followup_selected(ctx, "u_1", call_id, "approve"))
+    assert view.notice.startswith("Confirmation email approved and saved to the outbox")
+    assert "saved to the outbox (nothing was sent)" in view.summary
+    [draft] = asyncio.run(ctx.deps.repo.list_drafts("u_1"))
+    assert (draft.status, draft.recipient) == ("outboxed", "buyer@acme.example")
+    again = asyncio.run(decide_followup_selected(ctx, "u_1", call_id, "approve"))
+    assert again.notice == "The confirmation email was already decided."
+
+
+def test_the_confirmation_email_can_be_rejected_and_a_call_without_one_says_so(
+    client: AsyncQdrantClient,  # noqa: F811
+) -> None:
+    ctx, call_id = make_ctx(client, BOOKING, BOOKING_TEXTS)
+    early = asyncio.run(decide_followup_selected(ctx, "u_1", call_id, "approve"))
+    assert early.notice.startswith("This call has no confirmation email")
+    asyncio.run(simulate_selected(ctx, "u_1", call_id, "interested_broker"))
+    view = asyncio.run(decide_followup_selected(ctx, "u_1", call_id, "reject"))
+    assert "rejected. Nothing was sent." in view.summary
+    [draft] = asyncio.run(ctx.deps.repo.list_drafts("u_1"))
+    assert draft.status == "rejected"
+    assert asyncio.run(decide_followup_selected(ctx, "u_2", call_id, "approve")).notice == (
+        "No such call."
+    )
 
 
 def test_a_live_call_opens_then_takes_typed_lines_and_ends_on_an_opt_out(

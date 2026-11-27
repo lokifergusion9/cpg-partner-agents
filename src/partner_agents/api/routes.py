@@ -24,12 +24,14 @@ from partner_agents.graph.build import (
     run_turn,
 )
 from partner_agents.graph.call import CallDeps, CallGraph, CallNotActive, run_call_turn
+from partner_agents.graph.followup import FollowupAction, FollowupRefused, decide_followup
 from partner_agents.schemas import (
     ApprovalDecision,
     BrandProfile,
     CallOutcome,
     CallRecord,
     CallStage,
+    EmailDraft,
     Intent,
     Lead,
     OutreachDraft,
@@ -297,6 +299,30 @@ async def simulate(call_id: CallId, body: SimulateBody, user_id: UserId, ctx: Ct
         except Exception as exc:  # the turns played so far stay saved
             logger.warning("simulation failed", extra={"error_type": type(exc).__name__})
             raise ApiError(502, "simulator_error", "The simulator failed mid-call.") from exc
+
+
+class FollowupBody(BaseModel):
+    action: FollowupAction
+    edit: EmailDraft | None = None  # approve with an edited subject and body
+
+
+@router.post("/calls/{call_id}/followup")
+async def decide_call_followup(
+    call_id: CallId, body: FollowupBody, user_id: UserId, ctx: Ctx
+) -> OutreachDraft:
+    """Approve or reject a booked call's confirmation email; an approved one is dispatched
+    like every other draft (outbox by default, allowlist enforced)."""
+    async with ctx.lock(f"call:{call_id}"):
+        try:
+            return await decide_followup(
+                ctx.deps, user_id=user_id, call_id=call_id, action=body.action, edit=body.edit
+            )
+        except LookupError as exc:
+            raise ApiError(404, "call_not_found", "No such call.") from exc
+        except FollowupRefused as exc:
+            status = {"no_followup": 404, "followup_decided": 409}.get(exc.code, 422)
+            message = " ".join([str(exc), *exc.problems])
+            raise ApiError(status, exc.code, message) from exc
 
 
 @router.get("/calls")
