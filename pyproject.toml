@@ -4,6 +4,8 @@ version = "0.0.1"
 description = "LangGraph multi-agent system that finds CPG partners, verifies their contacts and drafts human-approved outreach."
 readme = "CLAUDE.md"
 authors = [{ name = "Lokesh Kumar" }]
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "pydantic[email]>=2.9",
