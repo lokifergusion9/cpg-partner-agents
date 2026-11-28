@@ -159,6 +159,27 @@ def test_a_header_with_a_line_break_is_refused(overrides: dict[str, str]) -> Non
         build_raw_message(draft(**overrides), SENDER)
 
 
+@pytest.mark.parametrize(
+    "error",
+    [httpx.ReadTimeout("slow"), httpx.ReadError("reset"), httpx.RemoteProtocolError("closed")],
+)
+def test_a_send_with_no_answer_says_it_may_have_gone_out(error: Exception) -> None:
+    result, err = dispatch(draft(), "gmail_send", FakeGmail(fail=error), ["buyer@acme.example"])
+    assert result.status == "failed" and err is not None
+    assert err.code == "gmail_send_unconfirmed" and "Sent folder" in err.message
+
+
+@pytest.mark.parametrize("error", [httpx.ConnectError("refused"), httpx.PoolTimeout("busy")])
+def test_a_send_that_never_reached_gmail_is_an_ordinary_gmail_error(error: Exception) -> None:
+    _, err = dispatch(draft(), "gmail_send", FakeGmail(fail=error), ["buyer@acme.example"])
+    assert err is not None and err.code == "gmail_error"
+
+
+def test_a_draft_that_got_no_answer_is_an_ordinary_gmail_error() -> None:
+    _, err = dispatch(draft(), "gmail_draft", FakeGmail(fail=httpx.ReadTimeout("slow")))
+    assert err is not None and err.code == "gmail_error"  # a duplicate Gmail draft is harmless
+
+
 def test_a_value_error_from_the_gmail_call_is_a_gmail_error_not_a_line_break() -> None:
     gmail = FakeGmail(fail=ValueError("unreadable reply"))
     result, error = dispatch(draft(), "gmail_send", gmail, ["buyer@acme.example"])

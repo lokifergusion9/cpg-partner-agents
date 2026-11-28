@@ -66,6 +66,20 @@ def build_raw_message(draft: OutreachDraft, sender: str) -> str:
 
 _DONE = {"outbox": "outboxed", "gmail_draft": "drafted_in_gmail", "gmail_send": "sent"}
 
+# Transport errors that can happen after the request reached Gmail (a read timeout, a dropped
+# reply): the message may have been sent. A connect error or a pool timeout cannot have been.
+_SEND_MAY_HAVE_GONE_OUT = (
+    httpx.ReadTimeout,
+    httpx.ReadError,
+    httpx.WriteTimeout,
+    httpx.WriteError,
+    httpx.RemoteProtocolError,
+)
+UNCONFIRMED_SEND = (
+    "the send got no answer, so Gmail may have sent it: check the Sent folder before approving "
+    "this draft again"
+)
+
 
 def _failed(
     draft: OutreachDraft, code: str, message: str, now: datetime
@@ -106,6 +120,8 @@ async def dispatch_email(
             await client.send(raw)
     except Exception as exc:
         logger.warning("gmail dispatch failed", extra={"error_type": type(exc).__name__})
+        if mode == "gmail_send" and isinstance(exc, _SEND_MAY_HAVE_GONE_OUT):
+            return _failed(draft, "gmail_send_unconfirmed", UNCONFIRMED_SEND, now)
         detail = str(exc) if isinstance(exc, GmailError) else type(exc).__name__
         return _failed(draft, "gmail_error", detail[:200], now)
     return draft.model_copy(update={"status": _DONE[mode]}), None

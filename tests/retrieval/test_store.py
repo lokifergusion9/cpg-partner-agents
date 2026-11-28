@@ -12,6 +12,7 @@ from partner_agents.fakes import HashingEmbedder
 from partner_agents.retrieval.chunking import Chunk
 from partner_agents.retrieval.store import (
     WEB_CHUNKS,
+    KnowledgeStore,
     VectorStore,
     expire_old_chunks,
     make_client,
@@ -168,7 +169,8 @@ def test_ensure_collection_is_idempotent_and_shared_between_stores() -> None:
     run(go())
 
 
-def test_concurrent_first_callers_create_the_collection_once() -> None:
+@pytest.mark.parametrize("store_class", [VectorStore, KnowledgeStore])
+def test_concurrent_first_callers_create_the_collection_once(store_class: Any) -> None:
     """Three requests on a cold start used to all see 'no collection' and all create it."""
 
     class SlowClient(AsyncQdrantClient):
@@ -184,12 +186,13 @@ def test_concurrent_first_callers_create_the_collection_once() -> None:
             return await super().create_collection(collection_name, *args, **kwargs)
 
     client = SlowClient(":memory:")
-    store = VectorStore(client, HashingEmbedder())
+    store = store_class(client, HashingEmbedder())
 
     async def go() -> None:
         await asyncio.gather(*(store.ensure_collection() for _ in range(3)))
         assert SlowClient.creates == 1
-        await store.upsert_chunks("r_1", A, "Acme", A_CHUNKS, NOW)
+        await store.ensure_collection()  # once ready, later calls do nothing
+        assert SlowClient.creates == 1
         await client.close()
 
     SlowClient.creates = 0

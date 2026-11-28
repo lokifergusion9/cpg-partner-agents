@@ -39,7 +39,7 @@ from partner_agents.graph.call import CallDeps, CallGraph, build_call_graph
 from partner_agents.graph.rate_gate import RunLimiter
 from partner_agents.graph.scout import ScoutDeps, add_scout_nodes
 from partner_agents.graph.state import AgentState
-from partner_agents.llm import get_chat_model, track_providers, track_usage
+from partner_agents.llm import DRAFT_TEMPERATURE, get_chat_model, track_providers, track_usage
 from partner_agents.observability import run_context
 from partner_agents.outreach.email import GmailClient, HttpxGmailClient
 from partner_agents.outreach.policy import TokenBucket
@@ -93,6 +93,9 @@ class AppDeps:
     kb: KnowledgeStore
     router: BaseChatModel
     writer: BaseChatModel
+    # chase_draft's model: the writer role at DRAFT_TEMPERATURE (HLD §9). ``None`` means "use
+    # ``writer``", which is what the tests do.
+    drafter: BaseChatModel | None = None
     clock: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
     # Each user's daily outreach token bucket. Process memory: a restart refills it (HLD §6.9).
     outreach_buckets: dict[str, TokenBucket] = field(default_factory=dict)
@@ -165,6 +168,7 @@ def build_app_deps(settings: Settings) -> AppDeps:
         kb=KnowledgeStore(client, embedder),
         router=get_chat_model("router", settings=settings),
         writer=get_chat_model("writer", settings=settings),
+        drafter=get_chat_model("writer", temperature=DRAFT_TEMPERATURE, settings=settings),
         gmail=HttpxGmailClient(settings) if settings.outreach_mode != "outbox" else None,
         voice=mock if settings.voice_provider == "mock" else None,
         checkpointer=build_checkpointer(settings),
@@ -221,7 +225,11 @@ def build_graph(deps: AppDeps, checkpointer: BaseCheckpointSaver[Any] | None = N
         "refuse": charlie.refuse,
         "chase_select": chase.make_chase_select(deps.writer),
         "chase_draft": chase.make_chase_draft(
-            deps.writer, deps.repo, deps.settings, deps.outreach_buckets, deps.clock
+            deps.drafter or deps.writer,
+            deps.repo,
+            deps.settings,
+            deps.outreach_buckets,
+            deps.clock,
         ),
         "approval_gate": approval.make_approval_gate(deps.repo, deps.clock),
         "rate_gate": rate_gate.make_rate_gate(deps.rate_limiter),
@@ -376,14 +384,19 @@ async def _route_of(graph: Graph, config: RunnableConfig) -> RouteDecision | Non
 
 
 async def _save_run(deps: AppDeps, run: RunRecord, seen: _Observed) -> None:
-    """Save the RunRecord. After a failed turn a failing save is only logged, so that the
-    exception that ended the turn is the one the caller sees."""
+    """Save the RunRecord, then re-raise the exception that ended the turn, if there was one.
+
+    After a failed turn a failing save is only logged, so that the exception the caller sees is
+    the one that ended the turn, not a storage error that came after it.
+    """
     try:
         await deps.repo.save_run(run)
     except Exception as exc:
         if seen.failure is None:
             raise
         logger.warning("run record could not be saved", extra={"error_type": type(exc).__name__})
+    if seen.failure is not None:
+        raise seen.failure
 
 
 async def _result(graph: Graph, config: RunnableConfig, run: RunRecord) -> TurnResult:
@@ -443,9 +456,7 @@ async def run_turn(
         cache=seen.cache,
         trace_url=seen.trace_url,
     )
-    await _save_run(deps, run, seen)
-    if seen.failure is not None:
-        raise seen.failure  # the record of the failed turn is saved; the caller still sees it fail
+    await _save_run(deps, run, seen)  # a failed turn is saved, then raised
     return await _result(graph, config, run)
 
 
@@ -491,6 +502,4 @@ async def resume_turn(
         }
     )
     await _save_run(deps, run, seen)
-    if seen.failure is not None:
-        raise seen.failure
     return await _result(graph, config, run)

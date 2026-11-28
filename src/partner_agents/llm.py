@@ -41,7 +41,9 @@ logger = logging.getLogger(__name__)
 # Transport retries for model calls (429 / 5xx / timeouts); tests swap in a zero-delay policy.
 RETRY_POLICY = DEFAULT_POLICY
 
-# HLD §9. The writer is 0.3 for knowledge-base answers; ``chase_draft`` asks for 0.7.
+# HLD §9. The writer is 0.3 for knowledge-base answers; ``chase_draft`` uses 0.7 through its own
+# model (``AppDeps.drafter``) so that the drafts for several leads do not come out alike.
+DRAFT_TEMPERATURE = 0.7
 ROLE_TEMPERATURE: dict[Role, float] = {
     "router": 0.0,
     "extractor": 0.0,

@@ -71,10 +71,14 @@ class SentenceTransformerEmbedder:
     async def _embed(self, texts: list[str]) -> list[list[float]]:
         keys = [hashlib.sha256(text.encode("utf-8")).hexdigest() for text in texts]
         missing: dict[str, str] = {}  # key -> text, each distinct text once
+        # This call's own vectors. The result is built from here, not from the shared cache: while
+        # this call waits for the encoder, another call may evict a hit it found a moment ago.
+        found: dict[str, list[float]] = {}
         hits = misses = 0
         for key, text in zip(keys, texts, strict=True):
             if key in self._cache:
                 self._cache.move_to_end(key)
+                found[key] = self._cache[key]
                 hits += 1
             elif key not in missing:
                 missing[key] = text
@@ -89,11 +93,12 @@ class SentenceTransformerEmbedder:
             batch = pending[offset : offset + self._batch_size]
             vectors = await asyncio.to_thread(self._encode, [text for _, text in batch])
             for (key, _), vector in zip(batch, vectors, strict=True):
+                found[key] = vector
                 self._cache[key] = vector
         # Evict only after the whole request is stored, so a big request cannot evict itself.
         while len(self._cache) > max(self._cache_size, len(set(keys))):
             self._cache.popitem(last=False)
-        return [list(self._cache[key]) for key in keys]
+        return [list(found[key]) for key in keys]
 
     def _encode(self, texts: list[str]) -> list[list[float]]:
         with self._load_lock:

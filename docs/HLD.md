@@ -357,7 +357,7 @@ class AgentState(TypedDict, total=False):
 | `scout_verify` | candidates + page bodies → `leads` | §6.8, deterministic |
 | `scout_report` | leads → AI message + persist leads | summary text, the table goes to the UI |
 | `chase_select` | route + thread leads → `selected_leads` | §6.9; deterministic, writer-role fallback; replies and ends unless the turn asks for email outreach |
-| `chase_draft` | leads + brand profile → `drafts` | writer role, temp 0.7; policy first (§6.9) |
+| `chase_draft` | leads + brand profile → `drafts` | writer role at temp 0.7 through its own model, `AppDeps.drafter` (`llm.DRAFT_TEMPERATURE`; `writer` is used if it is not set); policy first (§6.9) |
 | `call_plan` | lead + brand profile + playbook → voice `OutreachDraft` | deterministic: playbook id, mode, persona (simulate), the facts likely to be used |
 | `approval_gate` | drafts → `ApprovalDecision` | `interrupt()`; resumed through the API |
 | `chase_dispatch` | approved drafts → statuses (+ `CallRecord` for voice) | §6.9 |
@@ -709,7 +709,7 @@ A cleanup job runs on startup (the FastAPI lifespan, after the MongoDB indexes) 
 |---|---|---|---|
 | `router` | `charlie_route`, `chase_select` fallback | 0 | fastest current Gemini Flash-Lite-class model |
 | `extractor` | `scout_extract` | 0 | current Gemini Flash-class model |
-| `writer` | `kb_answer` (0.3), `chase_draft` (0.7) | per call | current Gemini Flash-class model |
+| `writer` | `kb_answer` (0.3), `chase_draft` (0.7, a second model built from the same role) | per call | current Gemini Flash-class model |
 | `classifier` | `call_classify` | 0 | router model unless set |
 | `caller` | `call_reply` | 0.4 | writer model unless set |
 | `simulator` | persona side of `simulate` | 0.8 | Ollama on the friend's machine (dev, eval) |

@@ -1,5 +1,6 @@
 import asyncio
 import math
+import time
 from typing import Any
 
 import pytest
@@ -109,6 +110,30 @@ def test_least_recently_used_text_is_evicted() -> None:
     assert len(model.batches) == calls_before  # still cached
     run(emb.embed_documents(["b"]))
     assert len(model.batches) == calls_before + 1  # was evicted
+
+
+def test_a_cache_hit_survives_another_call_evicting_it_while_this_one_encodes() -> None:
+    """Call A finds ``x`` cached, waits for the encoder, and meanwhile call B fills the small
+    cache and evicts ``x``. A used to read ``x`` back from the cache and fail with KeyError."""
+
+    class SlowForY(FakeModel):
+        def encode(self, texts: list[str], **kwargs: Any) -> list[list[float]]:
+            if "y" in texts:
+                time.sleep(0.2)  # A's batch finishes after B has stored its own
+            return super().encode(texts, **kwargs)
+
+    emb, _ = embedder(SlowForY(), cache_size=2)
+    run(emb.embed_documents(["x"]))  # the cache now holds x
+
+    async def both() -> tuple[list[list[float]], list[list[float]]]:
+        first = asyncio.create_task(emb.embed_documents(["x", "y"]))
+        await asyncio.sleep(0.05)  # A has read its hit and is inside the encoder
+        second = await emb.embed_documents(["p", "q"])  # B stores p and q and evicts x
+        return await first, second
+
+    first, second = run(both())
+    assert len(first) == 2 and len(second) == 2
+    assert first[0][0] == float(len("x"))  # x came back with its own vector
 
 
 def test_a_request_bigger_than_the_cache_still_returns_every_vector() -> None:

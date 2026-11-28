@@ -227,6 +227,46 @@ def test_another_thread_does_not_see_the_leads(client: AsyncQdrantClient) -> Non
 
 
 @respx.mock
+def test_the_emails_are_written_by_the_drafter_model_when_there_is_one(
+    client: AsyncQdrantClient,
+) -> None:
+    from partner_agents.schemas import BrandProfile, EmailDraft
+
+    serve_sites()
+    top_one = RouteDecision(
+        intent="outreach",
+        confidence=0.9,
+        lead_selector="top 1",
+        outreach_goal="introduce our cookies",
+        reason="email",
+    )
+    deps = make_deps(client, DISCOVERY, top_one)
+    reply = EmailDraft(subject="Gluten-free cookies", body="Hi, a short intro.\n\nPriya Shah")
+    deps.writer = ByPageModel(messages=iter([]), pages={})  # would raise: no scripted reply
+    deps.drafter = ByPageModel(messages=iter([]), pages={ACME: [reply.model_dump_json()]})
+    profile = BrandProfile(
+        brand_name="Crumb & Co", product="cookies", value_prop="v", sender_name="Priya Shah",
+        sender_email="priya@crumb.example", founder_name="Priya Shah", category="cookies",
+        sign_off="Thanks",
+    )  # fmt: skip
+    asyncio.run(deps.repo.save_profile("u_1", profile))
+    _, (_, second) = turns(deps, "find cookie brokers in California", "email the top 1")
+    assert [d.status for d in second.state["drafts"]] == ["pending_approval"]
+
+
+def test_the_drafter_runs_at_the_drafting_temperature_not_the_writers() -> None:
+    from partner_agents.llm import DRAFT_TEMPERATURE, ROLE_TEMPERATURE, get_chat_model
+
+    settings = Settings(  # type: ignore[call-arg]
+        _env_file=None, llm_provider="gemini", gemini_api_key="k", llm_model_writer="w-model"
+    )
+    drafter = get_chat_model("writer", temperature=DRAFT_TEMPERATURE, settings=settings).primary
+    writer = get_chat_model("writer", settings=settings).primary
+    assert drafter.temperature == DRAFT_TEMPERATURE == 0.7  # type: ignore[attr-defined]
+    assert writer.temperature == ROLE_TEMPERATURE["writer"] == 0.3  # type: ignore[attr-defined]
+
+
+@respx.mock
 def test_an_outreach_turn_drafts_emails_for_the_selected_leads(client: AsyncQdrantClient) -> None:
     from partner_agents.schemas import BrandProfile, EmailDraft
 
