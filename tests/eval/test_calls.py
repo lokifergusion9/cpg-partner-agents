@@ -31,6 +31,7 @@ from partner_agents.prompts.judge import (
     RuleVerdict,
     build_judge_messages,
     numbered,
+    rule_scopes,
     soft_rules,
 )
 from partner_agents.prompts.simulator import SimulatorReply
@@ -118,7 +119,7 @@ def test_the_suite_plays_a_persona_judges_the_call_and_reports_the_numbers() -> 
     assert result.prompt_versions == {
         "caller": "caller-v1",
         "simulator": "simulator-v1",
-        "judge": "judge-v1",
+        "judge": "judge-v2",
     }
 
 
@@ -375,6 +376,17 @@ def test_the_judge_prompt_lists_the_soft_rules_and_wraps_the_partner() -> None:
     assert "DATA" in str(system)
     assert "A1: " + OPENING in str(user) and "<<<UNTRUSTED" in str(user)  # the partner is wrapped
     assert numbered(lines).startswith("A1: ")
+
+
+def test_the_judge_prompt_names_the_stage_of_each_rule_and_tells_it_to_answer_na() -> None:
+    scopes = rule_scopes(PLAYBOOK)
+    assert scopes["U-EMP-1"] == "any time"
+    assert scopes["D-1"] == "discovery stage" and scopes["CL-3"] == "closing stage"
+    system = str(build_judge_messages(PLAYBOOK, SAMPLE_BRAND, [("agent", OPENING)])[0].content)
+    assert "[D-1] (discovery stage) MUST:" in system
+    assert "[U-EMP-1] (any time)" in system
+    assert "answer na for that rule and do not fail it" in system
+    assert "never answer na for a NEVER rule" in system
 
 
 def test_the_baseline_prompt_holds_the_whole_playbook_and_every_fact() -> None:
