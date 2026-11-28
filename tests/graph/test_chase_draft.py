@@ -230,6 +230,82 @@ def sent_before(recipient: str, days_ago: int = 3) -> OutreachDraft:
     )  # fmt: skip
 
 
+class SlowLookupRepo(InMemoryRepository):
+    """Every dedupe lookup yields to other tasks, as a real database call does."""
+
+    async def recent_drafts_to(
+        self, user_id: str, recipient: str, since: datetime
+    ) -> list[OutreachDraft]:
+        await asyncio.sleep(0.01)
+        return await super().recent_drafts_to(user_id, recipient, since)
+
+
+def two_turns_at_once(
+    selected: tuple[list[str], list[str]],
+    pages: dict[str, list[str | Exception]],
+    buckets: dict[str, TokenBucket],
+) -> tuple[list[dict[str, Any]], SlowLookupRepo]:
+    """Two chat threads of the same user draft at the same moment."""
+    repo = SlowLookupRepo(clock=lambda: NOW)
+    run(repo.save_profile("u_1", PROFILE))
+    model = ByPageModel(
+        messages=iter([]), pages={f"https://{k}.example/": v for k, v in pages.items()}
+    )
+    node = make_chase_draft(model, repo, settings(), buckets, lambda: NOW)
+
+    async def go() -> list[dict[str, Any]]:
+        turns = (
+            node(state("draft emails", route("x", goal="introduce"), selected_leads=ids))
+            for ids in selected
+        )
+        return list(await asyncio.gather(*turns))
+
+    return run(go()), repo
+
+
+def test_two_turns_of_one_user_cannot_both_spend_the_last_daily_token() -> None:
+    buckets = {"u_1": TokenBucket(capacity=20, tokens=1.0, updated_at=NOW)}
+    updates, _ = two_turns_at_once(
+        (["acme"], ["beta"]), {"acme": [email()], "beta": [email()]}, buckets
+    )
+    outcomes = sorted(d.status for update in updates for d in update["drafts"])
+    assert outcomes == ["pending_approval", "skipped_cap"]  # one token, one draft
+
+
+def test_two_turns_of_one_user_cannot_draft_the_same_recipient_twice() -> None:
+    updates, repo = two_turns_at_once((["acme"], ["acme"]), {"acme": [email(), email()]}, {})
+    outcomes = sorted(d.status for update in updates for d in update["drafts"])
+    assert outcomes == ["pending_approval", "skipped_duplicate"]
+    saved = run(repo.recent_drafts_to("u_1", "buyer@acme.example", NOW - timedelta(days=1)))
+    assert [d.status for d in saved if d.status == "pending_approval"] == ["pending_approval"]
+
+
+def test_the_drafting_lock_is_per_user_so_another_user_is_not_held_up() -> None:
+    repo = SlowLookupRepo(clock=lambda: NOW)
+    run(repo.save_profile("u_1", PROFILE))
+    run(repo.save_profile("u_2", PROFILE))
+    pages: dict[str, list[str | Exception]] = {"acme": [email(), email()]}
+    model = ByPageModel(
+        messages=iter([]), pages={f"https://{k}.example/": v for k, v in pages.items()}
+    )
+    node = make_chase_draft(model, repo, settings(), {}, lambda: NOW)
+
+    async def go() -> list[dict[str, Any]]:
+        def turn(user: str) -> Any:
+            return node(
+                {
+                    **state("draft emails", route("x", goal="g"), selected_leads=["acme"]),
+                    "user_id": user,
+                }
+            )
+
+        return list(await asyncio.gather(turn("u_1"), turn("u_2")))
+
+    first, second = run(go())
+    # the same inbox, but two different users: neither is a duplicate of the other
+    assert statuses(first) == statuses(second) == {"acme": "pending_approval"}
+
+
 def test_eligible_leads_get_drafts_and_the_others_keep_their_skip_status() -> None:
     twin = lead("delta", email="buyer@acme.example")  # same inbox as acme
     node, model, repo = draft_node({"acme": [email()]}, earlier=[sent_before("buyer@beta.example")])

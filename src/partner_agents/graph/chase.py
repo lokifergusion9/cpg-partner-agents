@@ -16,6 +16,7 @@ import asyncio
 import logging
 import re
 import uuid
+import weakref
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import datetime, timedelta
 
@@ -312,12 +313,26 @@ def make_chase_draft(
 ) -> Node:
     """The ``chase_draft`` node: selected leads + brand profile -> ``drafts``.
 
-    ``buckets`` holds each user's daily token bucket (process memory; HLD §6.9).
+    ``buckets`` holds each user's daily token bucket (process memory; HLD §6.9). One user drafts
+    one turn at a time: the policy checks read the bucket and the saved drafts, and a second
+    turn of the same user that read them before the first saved its drafts would pass the daily
+    cap and the recipient dedupe again.
     """
+    user_locks: weakref.WeakValueDictionary[str, asyncio.Lock] = weakref.WeakValueDictionary()
+
+    def user_lock(user_id: str) -> asyncio.Lock:
+        lock = user_locks.get(user_id)
+        if lock is None:
+            lock = user_locks[user_id] = asyncio.Lock()
+        return lock
 
     @timed_node("chase_draft")
     async def chase_draft(state: AgentState) -> NodeUpdate:
         user_id, run_id = state.get("user_id", ""), state.get("run_id", "")
+        async with user_lock(user_id):
+            return await draft_locked(state, user_id, run_id)
+
+    async def draft_locked(state: AgentState, user_id: str, run_id: str) -> NodeUpdate:
         profile = await repo.get_profile(user_id)
         if profile is None:
             return {"drafts": [], "messages": [AIMessage(content=NO_PROFILE)]}
