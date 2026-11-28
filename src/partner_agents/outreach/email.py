@@ -95,12 +95,15 @@ async def dispatch_email(
         return _failed(draft, "gmail_not_configured", f"{mode} needs Gmail authorisation", now)
     try:
         raw = build_raw_message(draft, sender)
+    except ValueError:
+        return _failed(draft, "invalid_message", "the subject or an address has a line break", now)
+    # Only building the message maps to "invalid_message": a ValueError raised by the Gmail call
+    # (an unreadable reply, say) must not claim a line break, nor hide that the call was made.
+    try:
         if mode == "gmail_draft":
             await client.create_draft(raw)
         else:
             await client.send(raw)
-    except ValueError:
-        return _failed(draft, "invalid_message", "the subject or an address has a line break", now)
     except Exception as exc:
         logger.warning("gmail dispatch failed", extra={"error_type": type(exc).__name__})
         detail = str(exc) if isinstance(exc, GmailError) else type(exc).__name__
@@ -181,7 +184,13 @@ class HttpxGmailClient:
             )
         if response.status_code >= 400:
             raise GmailError(f"Gmail {what} failed with HTTP {response.status_code}")
-        return str(response.json().get("id", ""))
+        # The call was accepted (2xx). A reply that is not JSON must not turn a delivered message
+        # into a failure: the user would approve it again and it would go out twice.
+        try:
+            payload = response.json()
+        except ValueError:
+            return ""
+        return str(payload.get("id", "")) if isinstance(payload, dict) else ""
 
     async def create_draft(self, raw: str) -> str:
         return await self._post("drafts", {"message": {"raw": raw}}, "draft")

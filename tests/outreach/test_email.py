@@ -159,6 +159,13 @@ def test_a_header_with_a_line_break_is_refused(overrides: dict[str, str]) -> Non
         build_raw_message(draft(**overrides), SENDER)
 
 
+def test_a_value_error_from_the_gmail_call_is_a_gmail_error_not_a_line_break() -> None:
+    gmail = FakeGmail(fail=ValueError("unreadable reply"))
+    result, error = dispatch(draft(), "gmail_send", gmail, ["buyer@acme.example"])
+    assert result.status == "failed" and error is not None
+    assert (error.code, error.message) == ("gmail_error", "ValueError")
+
+
 def test_demo_mode_forces_the_outbox_even_when_gmail_send_is_configured() -> None:
     settings = Settings(
         _env_file=None,  # type: ignore[call-arg]
@@ -195,6 +202,36 @@ def test_the_httpx_client_sends_through_messages_send() -> None:
     client = HttpxGmailClient(settings(), token=lambda: "tok")
     assert asyncio.run(client.send("RAW")) == "gm_9"
     assert route.calls.last.request.content == b'{"raw":"RAW"}'
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        httpx.Response(200, text="<html>proxy page</html>"),
+        httpx.Response(200, content=b""),
+        httpx.Response(200, json=["not", "an", "object"]),
+    ],
+)
+@respx.mock
+def test_a_delivered_message_stays_sent_when_gmail_replies_without_json(
+    reply: httpx.Response,
+) -> None:
+    """Gmail accepted the send (2xx); an unreadable body used to mark it `failed`, and a second
+    approval would then have sent the same email again."""
+    route = respx.post(f"{GMAIL_API}/messages/send").mock(return_value=reply)
+    client = HttpxGmailClient(settings(), token=lambda: "tok")
+    result, error = asyncio.run(
+        dispatch_email(
+            draft(),
+            mode="gmail_send",
+            allowlist=["buyer@acme.example"],
+            sender=SENDER,
+            client=client,
+            now=NOW,
+        )
+    )
+    assert route.call_count == 1
+    assert (result.status, error) == ("sent", None)
 
 
 @respx.mock
