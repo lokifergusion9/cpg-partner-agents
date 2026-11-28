@@ -125,8 +125,11 @@ def is_public_ip(text: str) -> bool:
 
 async def assert_public(url: str, resolver: Resolver) -> None:
     """Raise ``FetchFailure`` unless ``url`` is http(s) and its host resolves only publicly."""
-    parts = urlsplit(url)
-    host = parts.hostname
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname
+    except ValueError as exc:  # for example "http://[broken"
+        raise FetchFailure("http_error", "malformed URL") from exc
     if parts.scheme not in {"http", "https"} or not host:
         raise FetchFailure("ssrf_blocked", f"scheme {parts.scheme or '?'!r} is not allowed")
     try:
@@ -302,7 +305,10 @@ class Fetcher:
             location = raw.headers.get("location")
             if not location:
                 raise FetchFailure("http_error", f"HTTP {raw.status} without a Location header")
-            current = urljoin(current, location)
+            try:
+                current = urljoin(current, location)
+            except ValueError as exc:
+                raise FetchFailure("http_error", "malformed redirect Location") from exc
         raise FetchFailure("http_error", f"more than {MAX_REDIRECTS} redirects")
 
     async def _send(self, url: str, *, max_bytes: int, require_html: bool) -> _Raw:

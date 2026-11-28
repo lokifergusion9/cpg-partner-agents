@@ -148,11 +148,14 @@ def _contact_link(doc: lxml_html.HtmlElement, base_url: str) -> str | None:
         score = next((points for word, points in _LINK_SCORES if word in haystack), 0)
         if score == 0 or (best is not None and score <= best[0]):
             continue
-        target = urldefrag(urljoin(base_url, href))[0]
-        parts = urlsplit(target)
-        if parts.scheme not in {"http", "https"} or target == base_page:
-            continue
-        if registrable_domain(target) != base_domain:
+        try:  # a malformed href such as "http://[broken" must not fail the whole page
+            target = urldefrag(urljoin(base_url, href))[0]
+            parts = urlsplit(target)
+            if parts.scheme not in {"http", "https"} or target == base_page:
+                continue
+            if registrable_domain(target) != base_domain:
+                continue
+        except ValueError:
             continue
         best = (score, target)
     return best[1] if best else None

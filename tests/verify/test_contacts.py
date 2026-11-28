@@ -282,6 +282,19 @@ def test_digits_of_neighbouring_numbers_do_not_join_into_a_phone() -> None:
     assert lead.phone_status == "not_in_source"
 
 
+def test_numbers_on_neighbouring_lines_stay_separate_runs() -> None:
+    assert phone_digit_runs("Sales 555-123-4567\n555-987-6543") == ["5551234567", "5559876543"]
+    assert phone_digit_runs("Sales 555-123-4567  555-987-6543") == ["5551234567", "5559876543"]
+    assert phone_digit_runs("Call +1 415 555 1234 now") == ["14155551234"]  # one space is one run
+
+
+def test_a_phone_made_of_digits_from_two_lines_is_not_in_source() -> None:
+    page = "Call 555-123-4567\n555-987-6543 today"
+    lead = only(verify(page, candidate(phone="+1 456 755 5987")))  # 4567 + 555987, over the join
+    assert lead.phone_status == "not_in_source"
+    assert only(verify(page, candidate(phone="555-987-6543"))).phone_status == "verified"
+
+
 def test_a_number_split_across_two_phone_runs_is_not_found() -> None:
     page = "Sales 213-555-0123 and support 310-555-0188"
     lead = only(verify(page, candidate(phone="(555) 012-3310")))
@@ -336,6 +349,8 @@ def test_the_intent_location_is_used_when_the_lead_has_none() -> None:
         ("Mumbai, India", "IN"),
         ("Toronto, Canada", "CA"),
         ("West Virginia", "US"),
+        ("Santa Fe, New Mexico", "US"),  # the state, not the country "mexico"
+        ("Mexico City, Mexico", "MX"),
         ("Berlin", "DE-DEFAULT"),
         (None, "DE-DEFAULT"),
         ("", "DE-DEFAULT"),

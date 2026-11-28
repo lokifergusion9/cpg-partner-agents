@@ -52,7 +52,10 @@ _WORD_AT = re.compile(
     r"(?<![\w.+-])([\w.+-]+)\s+at\s+((?:[\w-]+(?:\.|\s+dot\s+))+[a-z]{2,})(?![\w-])"
 )
 _SPACED_AT = re.compile(r"(?<=[\w.+-])\s*@\s*(?=[\w-])")
-_PHONE_RUN = re.compile(r"[\d()+\-.\s]{7,}")
+# A phone-looking stretch: digits and phone punctuation, with at most one space between two
+# characters. A newline, a tab or a wider gap ends the run, so two numbers on neighbouring lines
+# (or a number next to a year) cannot join into digits the page does not contain.
+_PHONE_RUN = re.compile(r"[\d()+\-.](?: ?[\d()+\-.]){6,}")
 _LEGAL_SUFFIX = frozenset(
     {"inc", "llc", "ltd", "corp", "co", "company", "corporation", "limited", "plc"}
 )
@@ -186,6 +189,8 @@ async def dns_mx_lookup(domain: str) -> bool:
 def region_for(location: str | None, default: str) -> str:
     """The phone region a location points at, else ``default``."""
     text = (location or "").lower()
+    if re.search(r"(?<!\w)new\s+mexico(?!\w)", text):
+        return "US"  # not the country "mexico", which the table below would match
     for name, region in _COUNTRY_REGIONS.items():
         if re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text):
             return region

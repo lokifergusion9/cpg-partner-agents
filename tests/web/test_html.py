@@ -20,6 +20,15 @@ def test_main_text_comes_from_the_article() -> None:
     assert "broker cookies across California" in result.main_text
 
 
+def test_a_malformed_href_is_skipped_and_a_good_contact_link_still_wins() -> None:
+    bad = '<a href="http://[broken">Contact us</a>'
+    assert extract_page(page(ARTICLE + bad), BASE).contact_link is None  # no exception
+    good = '<a href="/contact">Contact</a>'
+    assert extract_page(page(ARTICLE + bad + good), BASE).contact_link == (
+        "https://www.acme.com/contact"
+    )
+
+
 def test_title_is_whitespace_normalised() -> None:
     assert (
         extract_page(page(ARTICLE, "<title>  Acme \n Brokers </title>"), BASE).title

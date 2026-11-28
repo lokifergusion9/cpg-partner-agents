@@ -168,6 +168,34 @@ def test_ensure_collection_is_idempotent_and_shared_between_stores() -> None:
     run(go())
 
 
+def test_concurrent_first_callers_create_the_collection_once() -> None:
+    """Three requests on a cold start used to all see 'no collection' and all create it."""
+
+    class SlowClient(AsyncQdrantClient):
+        creates = 0
+
+        async def collection_exists(self, collection_name: str, **kwargs: Any) -> bool:
+            exists = await super().collection_exists(collection_name, **kwargs)
+            await asyncio.sleep(0.05)  # the window in which a second caller also sees "no"
+            return exists
+
+        async def create_collection(self, collection_name: str, *args: Any, **kwargs: Any) -> bool:
+            SlowClient.creates += 1
+            return await super().create_collection(collection_name, *args, **kwargs)
+
+    client = SlowClient(":memory:")
+    store = VectorStore(client, HashingEmbedder())
+
+    async def go() -> None:
+        await asyncio.gather(*(store.ensure_collection() for _ in range(3)))
+        assert SlowClient.creates == 1
+        await store.upsert_chunks("r_1", A, "Acme", A_CHUNKS, NOW)
+        await client.close()
+
+    SlowClient.creates = 0
+    run(go())
+
+
 def test_the_collection_uses_the_embedder_dimension_and_cosine(store: VectorStore) -> None:
     async def info() -> Any:
         await store.ensure_collection()

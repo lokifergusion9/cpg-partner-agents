@@ -7,6 +7,7 @@ always filtered by ``run_id`` *and* ``url`` so one page can never crowd out anot
 page twice replaces its points.
 """
 
+import asyncio
 import logging
 import uuid
 import warnings
@@ -56,32 +57,40 @@ class VectorStore:
         self._embedder = embedder
         self._collection = collection
         self._ready = False
+        self._ready_lock = asyncio.Lock()  # one creator at a time on a cold start
+
+    def _is_ready(self) -> bool:
+        """A call, not the attribute, so mypy does not narrow it across the ``await`` points."""
+        return self._ready
 
     async def close(self) -> None:
         await self._client.close()
 
     async def ensure_collection(self) -> None:
         """Create the collection and its payload indexes if they do not exist."""
-        if self._ready:
+        if self._is_ready():
             return
-        if not await self._client.collection_exists(self._collection):
-            await self._client.create_collection(
-                self._collection,
-                vectors_config=models.VectorParams(
-                    size=self._embedder.dimension, distance=models.Distance.COSINE
-                ),
-            )
-            with warnings.catch_warnings():
-                # The local store accepts but ignores payload indexes, and says so.
-                warnings.simplefilter("ignore", UserWarning)
-                for field in ("run_id", "url"):
-                    await self._client.create_payload_index(
-                        self._collection, field, models.PayloadSchemaType.KEYWORD
-                    )
-                await self._client.create_payload_index(
-                    self._collection, "fetched_at", models.PayloadSchemaType.DATETIME
+        async with self._ready_lock:
+            if self._is_ready():  # another caller created it while this one waited
+                return
+            if not await self._client.collection_exists(self._collection):
+                await self._client.create_collection(
+                    self._collection,
+                    vectors_config=models.VectorParams(
+                        size=self._embedder.dimension, distance=models.Distance.COSINE
+                    ),
                 )
-        self._ready = True
+                with warnings.catch_warnings():
+                    # The local store accepts but ignores payload indexes, and says so.
+                    warnings.simplefilter("ignore", UserWarning)
+                    for field in ("run_id", "url"):
+                        await self._client.create_payload_index(
+                            self._collection, field, models.PayloadSchemaType.KEYWORD
+                        )
+                    await self._client.create_payload_index(
+                        self._collection, "fetched_at", models.PayloadSchemaType.DATETIME
+                    )
+            self._ready = True
 
     async def upsert_chunks(
         self,
@@ -210,27 +219,35 @@ class KnowledgeStore:
         self._embedder = embedder
         self._collection = collection
         self._ready = False
+        self._ready_lock = asyncio.Lock()  # one creator at a time on a cold start
+
+    def _is_ready(self) -> bool:
+        """A call, not the attribute, so mypy does not narrow it across the ``await`` points."""
+        return self._ready
 
     async def close(self) -> None:
         await self._client.close()
 
     async def ensure_collection(self) -> None:
-        if self._ready:
+        if self._is_ready():
             return
-        if not await self._client.collection_exists(self._collection):
-            await self._client.create_collection(
-                self._collection,
-                vectors_config=models.VectorParams(
-                    size=self._embedder.dimension, distance=models.Distance.COSINE
-                ),
-            )
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore", UserWarning)  # local mode ignores indexes
-                for field in ("topic", "doc_id"):
-                    await self._client.create_payload_index(
-                        self._collection, field, models.PayloadSchemaType.KEYWORD
-                    )
-        self._ready = True
+        async with self._ready_lock:
+            if self._is_ready():  # another caller created it while this one waited
+                return
+            if not await self._client.collection_exists(self._collection):
+                await self._client.create_collection(
+                    self._collection,
+                    vectors_config=models.VectorParams(
+                        size=self._embedder.dimension, distance=models.Distance.COSINE
+                    ),
+                )
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore", UserWarning)  # local mode ignores indexes
+                    for field in ("topic", "doc_id"):
+                        await self._client.create_payload_index(
+                            self._collection, field, models.PayloadSchemaType.KEYWORD
+                        )
+            self._ready = True
 
     async def upsert_doc(
         self, doc_id: str, title: str, source_url: str, topic: str, chunks: Sequence[Chunk]

@@ -479,7 +479,7 @@ The reasons for this design are in ADR-007. In short: a lead must be tied to one
 
 **As built (T-16, `verify/contacts.py`).**
 - An email must appear as a whole address: `xsales@a.com` or `sales@a.com.au` do not verify `sales@a.com`. A reserved domain such as `.test` is `invalid_format`. A candidate without an email or phone gets status `unchecked`.
-- The phone check is against *phone-looking runs* of the page (7+ digits with spaces and punctuation), not the whole digit stream, so digits of two neighbouring numbers cannot join into a number the page lacks. A number is checked for a possible length (not an assigned one); a trailing national-number zero (Italy) is kept.
+- The phone check is against *phone-looking runs* of the page (7+ digits and phone punctuation with at most one space between two characters; a newline, a tab or a wider gap ends a run), not the whole digit stream, so digits of two neighbouring numbers cannot join into a number the page lacks. A number is checked for a possible length (not an assigned one); a trailing national-number zero (Italy) is kept.
 - Region: a country name or US state name in the lead's location (else the intent's location) selects the region; a bare `CA` or `MH` is not guessed. Otherwise `DEFAULT_PHONE_REGION`.
 - `VERIFY_MX` runs only on emails that already passed; only a definite NXDOMAIN or no-MX answer fails, a resolver timeout does not.
 - If a page body has expired from the repository, its candidates stay `unchecked` and a `StageError(scout_verify, page_missing)` is returned.

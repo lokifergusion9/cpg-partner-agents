@@ -387,6 +387,19 @@ def test_assert_public_rejects_other_schemes(url: str) -> None:
     assert caught.value.status == "ssrf_blocked"
 
 
+def test_assert_public_turns_a_malformed_url_into_a_fetch_failure() -> None:
+    with pytest.raises(FetchFailure) as caught:
+        asyncio.run(assert_public("http://[broken", resolver()))
+    assert caught.value.status == "http_error"
+
+
+@respx.mock
+def test_a_malformed_redirect_location_fails_that_page_only(repo: InMemoryRepository) -> None:
+    robots()
+    respx.get(HOME).respond(302, headers={"location": "http://[broken"})
+    assert get(HOME, repo).page.status == "http_error"
+
+
 def test_a_dns_failure_is_an_http_error_not_an_ssrf_block() -> None:
     async def failing(host: str) -> list[str]:
         raise OSError("no such host")
