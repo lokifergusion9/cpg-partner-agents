@@ -2,7 +2,7 @@ import asyncio
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 from qdrant_client import AsyncQdrantClient
@@ -196,6 +196,43 @@ def test_concurrent_first_callers_create_the_collection_once(store_class: Any) -
         await client.close()
 
     SlowClient.creates = 0
+    run(go())
+
+
+@pytest.mark.parametrize(
+    ("store_class", "filtered"),
+    [
+        (VectorStore, {"run_id", "url", "fetched_at", "has_contact_pattern", "chunk_index"}),
+        (KnowledgeStore, {"doc_id", "topic", "chunk_index"}),
+    ],
+)
+def test_every_filtered_field_gets_a_payload_index_even_on_an_existing_collection(
+    store_class: Any, filtered: set[str]
+) -> None:
+    """Qdrant Cloud answers 400 to a filter on a field without a payload index (the local store
+    ignores indexes, so tests never saw it). A collection made earlier lacks the newer ones."""
+
+    class Spy(AsyncQdrantClient):
+        indexed: ClassVar[list[str]] = []
+
+        async def create_payload_index(
+            self, collection_name: str, field_name: str, *a: Any, **k: Any
+        ) -> Any:
+            Spy.indexed.append(field_name)
+            return await super().create_payload_index(collection_name, field_name, *a, **k)
+
+    Spy.indexed = []
+    client = Spy(":memory:")
+
+    async def go() -> None:
+        await store_class(client, HashingEmbedder()).ensure_collection()
+        assert set(Spy.indexed) == filtered
+        Spy.indexed.clear()
+        # a second store on the same, already existing collection (a later version of the app)
+        await store_class(client, HashingEmbedder()).ensure_collection()
+        assert set(Spy.indexed) == filtered
+        await client.close()
+
     run(go())
 
 

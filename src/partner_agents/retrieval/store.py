@@ -88,11 +88,14 @@ class _QdrantCollection:
                         size=self._embedder.dimension, distance=models.Distance.COSINE
                     ),
                 )
-                with warnings.catch_warnings():
-                    # The local store accepts but ignores payload indexes, and says so.
-                    warnings.simplefilter("ignore", UserWarning)
-                    for field, schema in self._INDEXES:
-                        await self._client.create_payload_index(self._collection, field, schema)
+            # Always, not only for a new collection: Qdrant Cloud refuses a filter on a field
+            # without a payload index, and a collection made by an earlier version lacks the
+            # newer ones. Creating an index that exists is a no-op.
+            with warnings.catch_warnings():
+                # The local store accepts but ignores payload indexes, and says so.
+                warnings.simplefilter("ignore", UserWarning)
+                for field, schema in self._INDEXES:
+                    await self._client.create_payload_index(self._collection, field, schema)
             self._ready = True
 
 
@@ -101,6 +104,8 @@ class VectorStore(_QdrantCollection):
         ("run_id", models.PayloadSchemaType.KEYWORD),
         ("url", models.PayloadSchemaType.KEYWORD),
         ("fetched_at", models.PayloadSchemaType.DATETIME),
+        ("has_contact_pattern", models.PayloadSchemaType.BOOL),  # the contact-only search
+        ("chunk_index", models.PayloadSchemaType.INTEGER),  # excluding chunks already chosen
     )
 
     def __init__(
@@ -231,6 +236,7 @@ class KnowledgeStore(_QdrantCollection):
     _INDEXES = (
         ("topic", models.PayloadSchemaType.KEYWORD),
         ("doc_id", models.PayloadSchemaType.KEYWORD),
+        ("chunk_index", models.PayloadSchemaType.INTEGER),  # dropping a note's stale chunks
     )
 
     def __init__(
