@@ -821,7 +821,7 @@ Every node is wrapped by a decorator (`observability.timed_node`) that records `
 
 ## 14. Deployment
 
-- **Hugging Face Space, Docker SDK.** A single container running uvicorn on port 7860, with one worker. Gradio is mounted on FastAPI at `/ui`, and `/` redirects to `/ui`.
+- **Hugging Face Space, Docker SDK** (planned; v1 ships without a hosted demo, see the ADR-010 addendum). A single container running uvicorn on port 7860, with one worker. Gradio is mounted on FastAPI at `/ui`, and `/` redirects to `/ui`.
 - **Image.** `python:3.12-slim` + uv. The embedding model is downloaded at **build** time, so cold starts do not download it. The tiktoken encoding is pre-cached as well.
 - **Secrets.** Provider keys, `QDRANT_*`, `MONGODB_URI`, `LANGFUSE_*` and `APP_API_KEY` live in the Space settings. `DEMO_MODE=true` on the public Space.
 - **The UI uses the same key as the API (security review, 27 Nov).** The Gradio app at `/ui` calls the same handlers as `/api` and takes `user_id` from the client, so before this fix a keyed, non-demo deployment was open through `/ui`. `api/main.ui_auth` now mounts Gradio with `auth=` when `APP_API_KEY` is set and `DEMO_MODE` is off: the password is compared to the key with `secrets.compare_digest`; Gradio then refuses `/ui/config` and the event queue without a login (tests in `tests/ui/test_app.py`). Any key holder can still type any `user_id`, exactly as on `/api`: the key is one shared operator key, not per-user accounts.

@@ -120,6 +120,7 @@ Short records of *why* the system is built this way. Each ADR doubles as an inte
   - Render free: workable, but it sleeps and has a tighter build budget.
   - Azure: needs credits or a card.
 - **Consequences:** One deploy and one URL. We accept cold starts on the free tier, a single-worker throughput limit (protected by rate limits), and external Qdrant/Mongo for persistence.
+- **Addendum (2026-11-29): no hosted demo for v1.** Hugging Face now requires a paid plan for Docker (and Gradio) Spaces on the free `cpu-basic` hardware, and the free container hosts that need no card offer 512 MB, while the app needs about 0.7-0.8 GB with the embedding model loaded (measured locally). Options weighed: HF PRO (paid), Google Cloud Run or Oracle Always Free (a card), a laptop and a tunnel (temporary). **Decision:** v1 ships without a hosted demo: the README carries screenshots from the real app on a fictional web, a demo video, and a two-command local start; the single-container design is unchanged, so a paid or card-backed host can be added later without code changes. MongoDB Atlas M0 and Qdrant Cloud are set up and used by local runs.
 
 ## ADR-011: Token-based chunking at ~1000 tokens with 150 overlap
 - **Status:** Accepted · 2026-10-30
