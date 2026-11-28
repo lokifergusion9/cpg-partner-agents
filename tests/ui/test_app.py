@@ -98,6 +98,11 @@ def test_draft_rows_label_calls_and_decided_time() -> None:
     assert rows[1] == ["pending_approval", "voice", "(simulated)", "(call plan)", ""]
 
 
+def test_an_email_skipped_for_having_no_address_does_not_look_like_a_call() -> None:
+    [row] = draft_rows([draft(status="skipped_ineligible", recipient="", subject=None)])
+    assert row == ["skipped_ineligible", "email", "(no email address)", "—", ""]
+
+
 def test_run_rows_show_timings_tokens_errors_and_the_trace() -> None:
     run = RunRecord(
         run_id="r_1", user_id="u", thread_id="t", intent="discovery", started_at=NOW,

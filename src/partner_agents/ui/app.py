@@ -112,16 +112,21 @@ def lead_rows(leads: Sequence[Lead]) -> list[list[str]]:
 
 
 def draft_rows(drafts: Sequence[OutreachDraft]) -> list[list[str]]:
-    return [
-        [
-            d.status,
-            d.channel,
-            d.recipient or "(simulated)",
-            d.subject or "(call plan)",
-            d.decided_at.strftime("%Y-%m-%d %H:%M") if d.decided_at else "",
-        ]
-        for d in drafts
-    ]
+    """The outbox table. A call plan has no address and no subject; an email skipped for having
+    no address (``skipped_ineligible``) has neither too, and must not look like a call."""
+    rows = []
+    for d in drafts:
+        call = d.channel == "voice"
+        rows.append(
+            [
+                d.status,
+                d.channel,
+                d.recipient or ("(simulated)" if call else "(no email address)"),
+                d.subject or ("(call plan)" if call else "—"),
+                d.decided_at.strftime("%Y-%m-%d %H:%M") if d.decided_at else "",
+            ]
+        )
+    return rows
 
 
 def run_rows(runs: Sequence[RunRecord]) -> list[list[str]]:
@@ -468,14 +473,21 @@ def build_ui(get_ctx: Callable[[], Context], demo_mode: bool = False) -> gr.Bloc
                             gr.Markdown(
                                 f"⚠️ Your edit broke a rule: {', '.join(problems[draft.id])}"
                             )
+                        # interactive=True: Gradio renders components made inside gr.render
+                        # disabled otherwise, so nobody could approve, edit or reject a draft.
                         choice = gr.Radio(
                             [APPROVE, EDIT, REJECT] if is_email else [APPROVE, REJECT],
-                            value=REJECT, label="Decision",
+                            value=REJECT, label="Decision", interactive=True,
                         )  # fmt: skip
                         subject = gr.Textbox(
-                            value=draft.subject or "", label="Subject", visible=is_email
+                            value=draft.subject or "",
+                            label="Subject",
+                            visible=is_email,
+                            interactive=True,
                         )
-                        body = gr.Textbox(value=draft.body, label="Body", lines=7)
+                        body = gr.Textbox(
+                            value=draft.body, label="Body", lines=7, interactive=is_email
+                        )
                     boxes += [choice, subject, body]
                 submit = gr.Button("Submit decisions", variant="primary")
 
