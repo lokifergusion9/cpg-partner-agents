@@ -49,7 +49,7 @@ from partner_agents.prompts import chase as chase_prompts
 from partner_agents.prompts import scout as scout_prompts
 from partner_agents.retrieval.embeddings import SentenceTransformerEmbedder
 from partner_agents.retrieval.store import KnowledgeStore, VectorStore, make_client
-from partner_agents.schemas import ApprovalDecision, RunRecord, StageError
+from partner_agents.schemas import ApprovalDecision, RouteDecision, RunRecord, StageError
 from partner_agents.storage.mongo import build_repository
 from partner_agents.storage.repo import Repository
 from partner_agents.tracing import (
@@ -303,6 +303,7 @@ class _Observed:
     providers: dict[str, str] = field(default_factory=dict)
     cache: dict[str, int] = field(default_factory=dict)
     trace_url: str | None = None
+    failure: Exception | None = None  # the exception that ended the graph run, re-raised later
 
 
 def _start_trace(
@@ -327,30 +328,62 @@ async def _drive(
 ) -> _Observed:
     """Stream the graph once (a new turn or a resume) and collect what the RunRecord needs.
 
-    With a ``trace`` its callback handler is attached, so every node becomes a span (T-33).
+    With a ``trace`` its callback handler is attached, so every node becomes a span (T-33). A node
+    that raises does not lose the turn's record: the exception is kept in ``seen.failure`` with a
+    ``StageError`` (the exception type only), the trace is closed, and the caller saves the
+    ``RunRecord`` and then re-raises. Cancellation is not caught; the trace is still closed.
     """
     seen = _Observed()
     traced = cast(RunnableConfig, traced_config(config, trace))
-    with (
-        run_context(run_id),
-        track_usage() as tokens,
-        track_providers() as providers,
-        track_cache() as cache,
-    ):
-        async for chunk in graph.astream(graph_input, traced, stream_mode="updates"):
-            for node, update in chunk.items():
-                if not isinstance(update, dict):
-                    continue  # an interrupt marker, not a node update
-                if on_node is not None:
-                    on_node(node)
-                seen.timings.update(update.get("timings_ms", {}))
-                seen.errors.extend(update.get("errors", []))
-                if node in _PROMPTS:
-                    module, version = _PROMPTS[node]
-                    seen.prompt_versions[module] = version
-    seen.tokens, seen.providers, seen.cache = dict(tokens), dict(providers), dict(cache)
-    seen.trace_url = await finish_trace(trace)
+    try:
+        with (
+            run_context(run_id),
+            track_usage() as tokens,
+            track_providers() as providers,
+            track_cache() as cache,
+        ):
+            try:
+                async for chunk in graph.astream(graph_input, traced, stream_mode="updates"):
+                    for node, update in chunk.items():
+                        if not isinstance(update, dict):
+                            continue  # an interrupt marker, not a node update
+                        if on_node is not None:
+                            on_node(node)
+                        seen.timings.update(update.get("timings_ms", {}))
+                        seen.errors.extend(update.get("errors", []))
+                        if node in _PROMPTS:
+                            module, version = _PROMPTS[node]
+                            seen.prompt_versions[module] = version
+            except Exception as exc:
+                logger.warning("graph run failed", extra={"error_type": type(exc).__name__})
+                seen.failure = exc
+                seen.errors.append(
+                    StageError(stage="graph", code="unhandled_error", message=type(exc).__name__)
+                )
+        seen.tokens, seen.providers, seen.cache = dict(tokens), dict(providers), dict(cache)
+    finally:
+        seen.trace_url = await finish_trace(trace)
     return seen
+
+
+async def _route_of(graph: Graph, config: RunnableConfig) -> RouteDecision | None:
+    """The turn's route from the checkpoint, or ``None`` if it cannot be read (a failed turn)."""
+    try:
+        route = (await graph.aget_state(config)).values.get("route")
+    except Exception:
+        return None
+    return route if isinstance(route, RouteDecision) else None
+
+
+async def _save_run(deps: AppDeps, run: RunRecord, seen: _Observed) -> None:
+    """Save the RunRecord. After a failed turn a failing save is only logged, so that the
+    exception that ended the turn is the one the caller sees."""
+    try:
+        await deps.repo.save_run(run)
+    except Exception as exc:
+        if seen.failure is None:
+            raise
+        logger.warning("run record could not be saved", extra={"error_type": type(exc).__name__})
 
 
 async def _result(graph: Graph, config: RunnableConfig, run: RunRecord) -> TurnResult:
@@ -394,7 +427,7 @@ async def run_turn(
     started = deps.clock()
     trace = _start_trace(deps, "chat_turn", thread_id, user_id, run_id)
     seen = await _drive(graph, config, turn_input, run_id, on_node, trace)
-    route = (await graph.aget_state(config)).values.get("route")
+    route = await _route_of(graph, config)
     run = RunRecord(
         run_id=run_id,
         user_id=user_id,
@@ -410,7 +443,9 @@ async def run_turn(
         cache=seen.cache,
         trace_url=seen.trace_url,
     )
-    await deps.repo.save_run(run)
+    await _save_run(deps, run, seen)
+    if seen.failure is not None:
+        raise seen.failure  # the record of the failed turn is saved; the caller still sees it fail
     return await _result(graph, config, run)
 
 
@@ -455,5 +490,7 @@ async def resume_turn(
             "trace_url": run.trace_url or seen.trace_url,  # the resume has its own trace
         }
     )
-    await deps.repo.save_run(run)
+    await _save_run(deps, run, seen)
+    if seen.failure is not None:
+        raise seen.failure
     return await _result(graph, config, run)

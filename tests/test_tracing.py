@@ -179,6 +179,54 @@ def test_a_turn_has_a_trace_with_every_node_the_url_and_the_prompt_versions(
     assert saved is not None and saved.trace_url == result.run.trace_url
 
 
+class CrashAfterFirstNode:
+    """A graph whose run raises after its first node, as an uncaught node error would."""
+
+    def __init__(self, inner: Any) -> None:
+        self.inner = inner
+
+    async def astream(self, *args: Any, **kwargs: Any) -> Any:
+        async for chunk in self.inner.astream(*args, **kwargs):
+            yield chunk
+            raise RuntimeError("node crashed while handling buyer@acme.example")
+
+    async def aget_state(self, config: Any) -> Any:
+        return await self.inner.aget_state(config)
+
+
+def test_a_crashed_turn_keeps_its_run_record_closes_its_trace_and_still_raises(
+    client: AsyncQdrantClient,  # noqa: F811
+) -> None:
+    deps = make_deps(client, decision("cpg_qa"))
+    deps.tracing = FakeTracing()
+    graph = CrashAfterFirstNode(build_graph(deps))
+    with pytest.raises(RuntimeError, match="node crashed"):
+        asyncio.run(run_turn(graph, deps, thread_id="t_1", user_id="u_1", text="slotting?"))  # type: ignore[arg-type]
+    [trace] = deps.tracing.runs
+    assert trace.finished  # the trace is closed, not left open
+    [run] = asyncio.run(deps.repo.list_runs("u_1"))
+    assert [(e.stage, e.code, e.message) for e in run.errors] == [
+        ("graph", "unhandled_error", "RuntimeError")  # the type only, never the exception text
+    ]
+    assert "charlie_route" in run.timings_ms  # what ran before the crash is kept
+    assert run.trace_url == "https://trace.example/chat_turn/1"
+    assert "acme" not in run.model_dump_json()
+
+
+def test_a_crashed_turn_raises_its_own_error_even_if_the_run_cannot_be_saved(
+    client: AsyncQdrantClient,  # noqa: F811
+) -> None:
+    deps = make_deps(client, decision("cpg_qa"))
+
+    async def broken_save(run: Any) -> None:
+        raise ConnectionError("mongo is down")
+
+    deps.repo.save_run = broken_save  # type: ignore[method-assign]
+    graph = CrashAfterFirstNode(build_graph(deps))
+    with pytest.raises(RuntimeError, match="node crashed"):  # not the ConnectionError
+        asyncio.run(run_turn(graph, deps, thread_id="t_1", user_id="u_1", text="slotting?"))  # type: ignore[arg-type]
+
+
 def test_a_turn_without_tracing_has_no_url(client: AsyncQdrantClient) -> None:  # noqa: F811
     deps = make_deps(client, decision("cpg_qa"))
     graph = build_graph(deps)

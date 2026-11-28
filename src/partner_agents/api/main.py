@@ -32,15 +32,15 @@ def create_app(
             active = settings or get_settings()
             configure_logging(active)
             owned = build_app_deps(active)
-        ensure_indexes = getattr(owned.repo, "ensure_indexes", None)
-        if ensure_indexes is not None:  # MongoDB: indexes and TTLs (HLD §8.1)
-            await ensure_indexes()
-        # Qdrant has no TTL: drop the chunks of pages that have expired from MongoDB (T-35).
-        await expire_old_chunks(owned.scout.store, owned.clock(), owned.settings.data_ttl_days)
-        if owned.rate_limiter is None:
-            owned.rate_limiter = RateLimiter(owned.settings.rate_limit_runs_per_hour)
-        app.state.ctx = Context(deps=owned, graph=build_graph(owned))
-        try:
+        try:  # from here on, whatever fails during startup still closes the dependencies
+            ensure_indexes = getattr(owned.repo, "ensure_indexes", None)
+            if ensure_indexes is not None:  # MongoDB: indexes and TTLs (HLD §8.1)
+                await ensure_indexes()
+            # Qdrant has no TTL: drop the chunks of pages that have expired from MongoDB (T-35).
+            await expire_old_chunks(owned.scout.store, owned.clock(), owned.settings.data_ttl_days)
+            if owned.rate_limiter is None:
+                owned.rate_limiter = RateLimiter(owned.settings.rate_limit_runs_per_hour)
+            app.state.ctx = Context(deps=owned, graph=build_graph(owned))
             yield
         finally:
             await owned.aclose()  # the app owns the dependencies it is given

@@ -3,6 +3,7 @@
 import asyncio
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from fastapi.testclient import TestClient
 from qdrant_client import AsyncQdrantClient
 
@@ -43,6 +44,25 @@ def test_starting_the_app_removes_expired_chunks_and_keeps_fresh_ones(
         old = asyncio.run(store.search("cookies", "r_old", OLD, k=5))
         new = asyncio.run(store.search("cookies", "r_new", NEW, k=5))
     assert old == [] and len(new) == 1
+
+
+def test_a_startup_failure_still_closes_the_dependencies(
+    client: AsyncQdrantClient,  # noqa: F811
+) -> None:
+    deps = make_deps(client)
+    closed: list[bool] = []
+
+    async def aclose() -> None:
+        closed.append(True)
+
+    async def no_mongo() -> None:
+        raise ConnectionError("mongo is down")
+
+    deps.aclose = aclose  # type: ignore[method-assign]
+    deps.repo.ensure_indexes = no_mongo  # type: ignore[attr-defined]
+    with pytest.raises(ConnectionError), TestClient(create_app(deps, with_ui=False)):
+        pass
+    assert closed == [True]  # the clients were closed although the app never started
 
 
 def test_a_vector_store_that_fails_does_not_stop_the_app(
