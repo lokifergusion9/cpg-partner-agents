@@ -6,7 +6,7 @@ directive of each turn and the outcome) plus, when the judge could read it, a ``
 
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import pairwise
 
 from eval.metrics import median, percentile, ratio
@@ -17,6 +17,8 @@ from partner_agents.schemas import CallPlaybook, CallRecord, CallTurn, PlaybookR
 STAGE_ORDER = ("opening", "discovery", "qualification", "pitch", "handoff", "closing", "ended")
 MIN_LABELLED_CALLS = 15  # agreement on fewer hand-labelled calls never validates the judge
 AGREEMENT_FLOOR = 0.8
+KAPPA_FLOOR = 0.6  # a rule's judge-based rate may be quoted only above this (T-73)
+MISSING = "missing"  # the judge gave no verdict: a disagreement with whatever the human said
 
 
 @dataclass(frozen=True)
@@ -32,6 +34,49 @@ class JudgeAgreement:
     agreement: float | None  # matching verdicts / human verdicts; None without labelled calls
     labelled_calls: int
     verdicts: int
+    # (human, judge) verdicts per rule, for the per-rule agreement and kappa (T-73). Not part of
+    # equality: two agreements are equal when their totals are.
+    pairs: dict[str, list[tuple[str, str]]] = field(default_factory=dict, compare=False)
+
+
+def cohen_kappa(pairs: Sequence[tuple[str, str]]) -> float | None:
+    """Cohen's kappa for (human, judge) verdict pairs: agreement beyond what the two verdicts'
+    own frequencies would give by chance. ``None`` when chance agreement is already 1 (both
+    always say the same single thing), where kappa is undefined, or with no pairs."""
+    if not pairs:
+        return None
+    n = len(pairs)
+    observed = sum(a == b for a, b in pairs) / n
+    humans, judges = Counter(a for a, _ in pairs), Counter(b for _, b in pairs)
+    chance = sum(humans[label] / n * judges[label] / n for label in humans)
+    if chance >= 1:
+        return None
+    return (observed - chance) / (1 - chance)
+
+
+def agreement_by_rule(agreement: JudgeAgreement | None) -> dict[str, dict[str, float | int | None]]:
+    """Per rule: n, raw agreement and kappa, for the rules the labels cover."""
+    if agreement is None:
+        return {}
+    out: dict[str, dict[str, float | int | None]] = {}
+    for rule, pairs in sorted(agreement.pairs.items()):
+        out[rule] = {
+            "n": len(pairs),
+            "agreement": ratio(sum(a == b for a, b in pairs), len(pairs)),
+            "kappa": cohen_kappa(pairs),
+        }
+    return out
+
+
+def quotable_rules(by_rule: Mapping[str, Mapping[str, float | int | None]]) -> list[str]:
+    """Rules whose judge-based rate may be quoted: enough labelled calls and kappa >= 0.6."""
+    return [
+        rule
+        for rule, row in by_rule.items()
+        if (row["n"] or 0) >= MIN_LABELLED_CALLS
+        and row["kappa"] is not None
+        and row["kappa"] >= KAPPA_FLOOR
+    ]
 
 
 def agent_turns(record: CallRecord) -> list[CallTurn]:
@@ -254,6 +299,8 @@ def call_metrics(
         },
         "judge_agreement": agreement.agreement if agreement else None,
         "judge_agreement_calls": agreement.labelled_calls if agreement else 0,
+        "judge_agreement_by_rule": agreement_by_rule(agreement),
+        "judge_quotable_rules": quotable_rules(agreement_by_rule(agreement)),
         "judged_calls": len(judged),
         "soft_rules_indicative": agreement is None
         or agreement.agreement is None

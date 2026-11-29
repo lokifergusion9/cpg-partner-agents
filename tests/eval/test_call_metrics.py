@@ -336,3 +336,37 @@ def test_stage_order_accepts_early_exits_and_rejects_going_back() -> None:
     )
     back = record("incomplete", [agent(0, "pitch"), partner(1, "discovery")])
     assert stage_order_ok(skip) and not stage_order_ok(back)
+
+
+# --- the judge's kappa per rule (T-73) -----------------------------------------------
+
+
+def test_cohen_kappa_on_hand_computed_cases() -> None:
+    from eval.call_metrics import cohen_kappa
+
+    # po = 3/4; humans pass .5 / fail .5, judge pass .25 / fail .75; pe = .5*.25 + .5*.75 = .5
+    pairs = [("pass", "pass"), ("pass", "fail"), ("fail", "fail"), ("fail", "fail")]
+    assert cohen_kappa(pairs) == pytest.approx(0.5)
+    assert cohen_kappa([("pass", "pass"), ("fail", "fail")]) == pytest.approx(1.0)
+    # perfect agreement that chance would give too: both always say "pass", undefined
+    assert cohen_kappa([("pass", "pass")] * 3) is None
+    assert cohen_kappa([]) is None
+    # the judge says "pass" for everything: no better than chance
+    assert cohen_kappa([("pass", "pass"), ("fail", "pass")]) == pytest.approx(0.0)
+    # a missing verdict is its own label: po = 1/2, pe = .5 * .5 = .25, kappa = .25 / .75
+    assert cohen_kappa([("pass", "missing"), ("fail", "fail")]) == pytest.approx(1 / 3)
+
+
+def test_only_rules_with_enough_labels_and_kappa_above_the_floor_are_quotable() -> None:
+    from eval.call_metrics import MIN_LABELLED_CALLS, agreement_by_rule, quotable_rules
+
+    good = [("pass", "pass")] * 8 + [("fail", "fail")] * 8  # 16 labels, kappa 1.0
+    weak = [("pass", "pass"), ("fail", "pass")] * 8  # 16 labels, kappa 0.0
+    few = [("pass", "pass"), ("fail", "fail")] * 3  # kappa 1.0 but only 6 labels
+    agreement = JudgeAgreement(0.9, 16, 48, {"CL-2": good, "CL-3": weak, "D-1": few})
+    by_rule = agreement_by_rule(agreement)
+    assert by_rule["CL-2"] == {"n": 16, "agreement": 1.0, "kappa": 1.0}
+    assert by_rule["CL-3"]["kappa"] == pytest.approx(0.0)
+    assert 16 >= MIN_LABELLED_CALLS > 6
+    assert quotable_rules(by_rule) == ["CL-2"]
+    assert agreement_by_rule(None) == {}

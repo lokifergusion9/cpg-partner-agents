@@ -22,6 +22,7 @@ from unittest.mock import patch
 from langchain_core.language_models import BaseChatModel
 
 from eval.call_metrics import (
+    MISSING,
     CallResult,
     JudgeAgreement,
     call_metrics,
@@ -137,6 +138,7 @@ async def judge_agreement(
     Every human verdict (each soft rule and the "agreed to a time" flag) is one comparison; a
     call the judge could not read counts as all disagreements."""
     matches = total = 0
+    pairs: dict[str, list[tuple[str, str]]] = {}
     for row in labels:
         lines: list[Line] = [(line.speaker, line.text) for line in row.transcript]
         got = await judge_call(model, playbook, brand, lines)
@@ -144,9 +146,13 @@ async def judge_agreement(
         for rule_id, human in row.labels.items():
             total += 1
             matches += verdicts.get(rule_id) == human
+            pairs.setdefault(rule_id, []).append((human, verdicts.get(rule_id, MISSING)))
         total += 1
         matches += got is not None and got.partner_agreed_to_time == row.partner_agreed_to_time
-    return JudgeAgreement(matches / total if total else None, len(labels), total)
+        said = "missing" if got is None else ("pass" if got.partner_agreed_to_time else "fail")
+        truth = "pass" if row.partner_agreed_to_time else "fail"
+        pairs.setdefault("partner_agreed_to_time", []).append((truth, said))
+    return JudgeAgreement(matches / total if total else None, len(labels), total, pairs)
 
 
 @dataclass
