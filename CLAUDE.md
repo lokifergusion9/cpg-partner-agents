@@ -21,7 +21,7 @@ If code and docs disagree, stop and ask. If a decision changes, update the doc i
 
 ## Stack
 
-Python 3.12 · uv · LangGraph · LangChain chat-model integrations (Gemini by default, Groq, Ollama on a friend's GPU over Tailscale) · Pydantic v2 · sentence-transformers (`BAAI/bge-small-en-v1.5`) · Qdrant · MongoDB · FastAPI · Gradio · httpx + trafilatura · Langfuse · pytest + respx · ruff · mypy · (T-61, nice-to-have) faster-whisper + Piper
+Python 3.12 · uv · LangGraph · LangChain chat-model integrations (Gemini by default, Groq, Ollama on a friend's GPU over Tailscale) · Pydantic v2 · fastembed (`BAAI/bge-small-en-v1.5`, ONNX, no torch; ADR-030; Cloudflare Workers AI on the hosted demo, ADR-031) · Qdrant · MongoDB · FastAPI · Gradio · httpx + trafilatura · Langfuse · pytest + respx · ruff · mypy · (T-61, nice-to-have) faster-whisper + Piper
 
 ## Commands
 

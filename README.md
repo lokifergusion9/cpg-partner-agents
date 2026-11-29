@@ -16,7 +16,9 @@
   <img src="https://img.youtube.com/vi/04sACBm7dv0/maxresdefault.jpg" alt="Watch the 3-minute demo on YouTube" width="760">
 </a>
 
-**[▶ Watch the 3-minute demo](https://youtu.be/04sACBm7dv0)**, captions only, no voice-over
+**[🌐 Try it live](https://cpg-partner-agents.onrender.com)** · **[▶ Watch the 3-minute demo](https://youtu.be/04sACBm7dv0)** (captions only, no voice-over)
+
+<sub>The live demo runs on a free server that sleeps when idle: the first visit can take about a minute to wake it.</sub>
 
 </div>
 
@@ -144,7 +146,7 @@ DEMO_MODE=true uv run uvicorn partner_agents.api.main:app --port 7860
 
 Open <http://localhost:7860/ui> and type *"Find snack food brokers in California"*. `DEMO_MODE=true` keeps everything safe: emails go to the outbox, calls are simulated and searches return at most five results. The REST API is at `/api` (docs at `/api/docs`).
 
-> **Why no hosted demo?** Hugging Face now requires a paid plan for Docker Spaces, so the app runs locally or from the Docker image below.
+> **Live demo:** <https://cpg-partner-agents.onrender.com>, the same container on Render's free plan with MongoDB Atlas and Qdrant Cloud ([docs/DEPLOY.md](docs/DEPLOY.md)). Demo mode is on, so nothing is sent and nobody is dialled. Visitors share a daily model budget, and once it is used up the app says so until midnight UTC. To fit in 512 MB, the hosted demo embeds with the same model on Cloudflare Workers AI (ADR-031), so page text and queries go to Cloudflare.
 
 <details>
 <summary>Docker, command line and optional services</summary>
@@ -221,7 +223,7 @@ The reasoning behind each choice is in 29 short ADRs in [docs/DECISIONS.md](docs
 
 </details>
 
-**Built with:** Python 3.12 · LangGraph · LangChain (Gemini, Groq, Ollama) · Pydantic v2 · sentence-transformers (`bge-small-en-v1.5`) · Qdrant · MongoDB · FastAPI · Gradio · httpx + trafilatura · Langfuse (optional) · pytest · ruff · mypy · uv
+**Built with:** Python 3.12 · LangGraph · LangChain (Gemini, Groq, Ollama) · Pydantic v2 · fastembed / ONNX Runtime (`bge-small-en-v1.5`; Cloudflare Workers AI on the hosted demo) · Qdrant · MongoDB · FastAPI · Gradio · httpx + trafilatura · Langfuse (optional) · pytest · ruff · mypy · uv · Docker · Render
 
 ## 🧪 Tests and evals
 
