@@ -1,0 +1,57 @@
+name: Eval gate
+
+# A small live eval (about 80 model calls on Groq's free tier) that fails when routing, prompt
+# injection or the call agent fall below the floors in eval/thresholds.toml (T-66, EVAL section 10).
+# It runs on pull requests that touch prompts, graphs, the call agent or the model layer, and on
+# demand. Secrets are never given to pull requests from forks: GitHub withholds them from the
+# `pull_request` event, and the job also refuses to run for a fork.
+
+on:
+  pull_request:
+    paths:
+      - "src/partner_agents/prompts/**"
+      - "src/partner_agents/graph/**"
+      - "src/partner_agents/calls/**"
+      - "src/partner_agents/llm.py"
+      - "eval/thresholds.toml"
+      - "eval/gate.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eval-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    # Fork pull requests get no secrets, so there is nothing to run.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      # The key comes from a repository secret and is read only by the Groq client. Nothing here
+      # prints the environment.
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      LLM_MODEL_ROUTER: openai/gpt-oss-20b
+      LLM_MODEL_EXTRACTOR: openai/gpt-oss-20b
+      LLM_MODEL_WRITER: openai/gpt-oss-20b
+      LLM_MODEL_CLASSIFIER: openai/gpt-oss-20b
+      LLM_MODEL_CALLER: openai/gpt-oss-20b
+      LLM_MODEL_SIMULATOR: openai/gpt-oss-20b
+      LLM_MODEL_JUDGE: openai/gpt-oss-20b
+      LLM_RPM_LIMIT: "20"
+      LLM_MAX_CONCURRENCY: "2"
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.1.0
+
+      - name: Install Python and dependencies
+        run: uv sync --locked
+
+      - name: Eval gate
+        # Writes the table to the job summary and exits 1 when a metric is below its floor.
+        run: uv run python -m eval.gate --provider groq

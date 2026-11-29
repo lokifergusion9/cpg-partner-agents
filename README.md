@@ -231,7 +231,10 @@ The reasoning behind each choice is in 29 short ADRs in [docs/DECISIONS.md](docs
 uv run pytest                                   # 1,600+ tests, fully offline, no keys
 uv run ruff check . && uv run mypy src          # lint and strict types, also run in CI
 uv run python -m eval.run --suite routing       # also: extraction, retrieval, injection, kb, calls, e2e
+uv run python -m eval.gate                      # the small live eval a pull request must pass
 ```
+
+**The eval gate.** A pull request that touches prompts, graphs, the call agent or the model layer runs a small live eval (routing, prompt injection, three call personas; about 80 free-tier model calls) in GitHub Actions and fails if a metric falls below its floor in [`eval/thresholds.toml`](eval/thresholds.toml). Fork pull requests never get the key. Details: [docs/EVAL.md §6](docs/EVAL.md).
 
 Tests use fake chat models, `respx`, an in-memory Qdrant and an in-memory repository; anything that needs the network is marked `live`. Every eval report records the git hash, prompt versions and dataset hashes, and test splits are never used as few-shot examples.
 

@@ -238,6 +238,8 @@ uv run python -m eval.run --suite all --provider fake            # offline smoke
 
 Outputs go to `eval/results/<YYYY-MM-DD>_<suite>_<provider>.json` and `.md`. Each report header records the git SHA, provider + model ids per role, prompt versions, dataset file hashes, the config overrides and the cache hit rate. Results files are committed. They are the evidence.
 
+**Eval gate (T-66).** `uv run python -m eval.gate` runs a small live eval and compares it with the floors in `eval/thresholds.toml`: routing on the 20 dev queries, the injection suite (9 attacks and the control page) and three short dev call personas (p004, p006, p007), about 80 model calls, on Groq `openai/gpt-oss-20b` by default (`--provider` changes it). It writes the table to `$GITHUB_STEP_SUMMARY` when GitHub sets one and exits 1 when a metric is below its floor or missing. `.github/workflows/eval-gate.yml` runs it on pull requests that touch `src/partner_agents/prompts/`, `graph/`, `calls/`, `llm.py` or the gate itself, and on manual dispatch; the key is the repository secret `GROQ_API_KEY`, the job refuses to run for a fork, and nothing prints the environment. The floors are tripwires set under what a small run gives on `main`, not targets: with n = 3 calls one call is 0.33, so the gate catches a broken prompt, not a 2-point drop. It is **not** a replacement for the full suites in §2: a change to a prompt still needs the suite for that prompt re-run (CLAUDE.md, Definition of done).
+
 ## 7. Ablation plan (run on dev to choose, confirm once on test)
 
 | # | Variable | Values | Primary metric | Question answered |
