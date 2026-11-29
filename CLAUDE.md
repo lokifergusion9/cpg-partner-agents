@@ -43,6 +43,7 @@ uv run python -m eval.run --suite calls --roles simulator=ollama:qwen2.5:7b   # 
 
 ```
 src/partner_agents/
+  brands.py        brand packs: load and check data/brands/*.toml (cli brand load)
   config.py        Settings (pydantic-settings). The only place env vars are read
   schemas.py       Domain models shared across modules (HLD §4)
   llm.py           get_chat_model(role) + invoke_structured(). The only place provider SDKs are imported
@@ -67,6 +68,7 @@ src/partner_agents/
 eval/              datasets/, fixtures/pages/ (gitignored snapshots), schemas.py (row models and loaders), snapshot.py, run.py, metrics.py, calls.py + call_metrics.py (the calls suite), results/
 data/kb/           CPG knowledge-base notes (public sources, cited)
 data/playbooks/    call playbooks (TOML, written from scratch for the fictional brand)
+data/brands/       brand packs (fictional brands, one TOML each; HLD §6.12)
 data/personas/     demo personas for the Call tab (the eval personas live in eval/datasets/)
 tests/             mirrors src/ paths
 ```

@@ -1,0 +1,55 @@
+# Brand pack: the fictional sample brand (the one demo mode pre-fills). Written from scratch.
+playbook = "partner_intro"
+approved_numbers = ["6", "12", "9"]   # box counts and shelf life in months
+
+[brand]
+brand_name = "Hearthside Crumbs"
+product = "wheat-free cookies"
+value_prop = "small-batch wheat-free cookies for natural and specialty grocery"
+sender_name = "Maya Rivera"
+sender_email = "maya@hearthside-crumbs.example"
+founder_name = "Maya Rivera"
+category = "wheat-free cookies"
+target_regions = ["California", "Oregon", "Washington"]
+timezone = "America/Los_Angeles"
+sign_off = "Thanks from all of us at Hearthside Crumbs"
+
+[[brand.approved_facts]]
+id = "F-1"
+text = "Our cookies are baked in small batches in a single bakery."
+tags = ["categories", "quality"]
+
+[[brand.approved_facts]]
+id = "F-2"
+text = "Every flavour is made without wheat, and we say so on the front of the pack."
+tags = ["categories", "natural", "diet"]
+
+[[brand.approved_facts]]
+id = "F-3"
+text = "We sell in 6-count and 12-count boxes, with a shelf life of 9 months."
+tags = ["volume", "format", "shelf"]
+
+[[brand.approved_facts]]
+id = "F-4"
+text = "We ship from one warehouse and can fill a first order within two weeks."
+tags = ["volume", "territory", "fulfilment"]
+
+[[brand.approved_facts]]
+id = "F-5"
+text = "We are looking for partners who serve natural and specialty grocery shops."
+tags = ["accounts", "natural", "specialty", "grocery"]
+
+[[brand.approved_facts]]
+id = "F-6"
+text = "We can send sample boxes to a buyer who asks for them."
+tags = ["accounts", "samples"]
+
+[[brand.approved_facts]]
+id = "F-7"
+text = "Our founder meets every new partner before a first order is placed."
+tags = ["role", "founder"]
+
+[[brand.approved_facts]]
+id = "F-8"
+text = "We are focused on the West Coast: California, Oregon and Washington."
+tags = ["territory", "california", "oregon", "washington"]

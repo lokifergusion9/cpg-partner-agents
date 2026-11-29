@@ -593,6 +593,17 @@ Soft rules (empathy, not pushy, answers the actual question) have `check="judge"
 
 **Eval-only pieces (T-62).** `CALL_CONTROL=prompt_only` is read only by `eval.run --suite calls`; the API and the Call tab always use the stage machine. It plays a persona against `calls/baseline.run_prompt_only_call`: one free-form prompt (`prompts/baseline.py`, `baseline-v1`) holds the whole playbook, every approved fact and the transcript, and returns the next line plus the outcome when the model ends the call. There is no stage machine, scheduler or reply check, so ablation A8 measures what code-owned flow is worth. For comparable numbers the partner's turns are still classified and the agent's lines still checked, but only to record them; a failed check never changes a line. The `judge` role (`prompts/judge.py`, `judge-v2`) reads a finished call and returns a verdict per soft rule (`pass` / `fail` / `na`; each rule is listed with its stage, a MUST rule is `na` when the call ended before that stage, a NEVER rule is never `na`), whether the partner agreed to one specific time, and which assistant lines state a fact outside the approved facts. Partner lines reach it wrapped (rule 11). Its agreement with human labels is measured on `eval/datasets/call_labels.jsonl` (EVAL §3.7).
 
+### 6.12 Brand packs (`brands.py`, `data/brands/*.toml`; T-67)
+
+A new customer is one TOML file, not a code change. The file has an optional `playbook` (a file in `data/playbooks/`; `CALL_PLAYBOOK` decides when it is absent), `approved_numbers` (every figure the brand allows), a `[brand]` table with the `BrandProfile` fields and `[[brand.approved_facts]]` entries (`id`, `text`, `tags`; `source` defaults to `brand_profile`). `brands.load_pack(path)` validates it with the existing models and raises `BrandPackError` naming each bad field (never echoing the value, rule 5). `brands.check_pack(pack)` returns `Finding`s:
+
+| Level | Finding |
+|---|---|
+| error | a fact id used twice; fewer facts than the pitch stage needs (`MIN_PITCH_FACTS`, 2); a number in a fact, `value_prop`, `product`, `category`, `brand_name` or `sign_off` that is not in `approved_numbers` (C-NUM would flag the agent for repeating it); a timezone that is not an IANA name (the scheduler would silently use UTC); a playbook that does not load |
+| warning | `target_regions` empty (every territory fits); a qualification slot of the playbook that no fact is tagged with (that pitch is generic) |
+
+`cli brand load <file> --user <id>` refuses a pack with errors, otherwise saves the profile for the user through `build_repository` (Mongo when `MONGODB_URI` is set, memory otherwise, and it says so); `--check` only lists the findings. Two packs ship: `hearthside_crumbs.toml` (equal to `demo.SAMPLE_BRAND`, pinned by a test) and `ember_and_oak.toml` (a sauce brand in another region, timezone and category). Both are fictional (rule 12).
+
 ## 7. API (`api/`)
 
 All routes are under `/api` (docs at `/api/docs`). JSON in and out. `user_id` and `thread_id` match `[A-Za-z0-9_-]{1,64}`. `/health` is open and reports configuration only (no outbound call, no secret). The `/calls` routes take `?user_id`; an unknown call (or another user's) is 404 `call_not_found`, a turn that does not fit the call's state is 409 (`call_ended`, `call_already_started`, `call_not_started`, `profile_not_found`), and 503 `calls_unavailable` means no call agent is configured. If `APP_API_KEY` is set, the `X-API-Key` header is required (not in demo mode, which uses a per-session anonymous `user_id` plus rate limits).

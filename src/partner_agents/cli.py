@@ -6,7 +6,10 @@
   ``DiscoveryIntent`` through simple keyword rules, which ``--partner-type`` /
   ``--category`` / ``--location`` override. Handy for checking Scout in isolation.
 
-Both print the reply, the leads, the errors and the time each stage took.
+- ``brand load <file> --user <id>`` validates a brand pack (``data/brands/*.toml``, HLD §6.12)
+  and saves its profile; ``--check`` only lists what is missing or wrong.
+
+``ask`` and ``scout`` print the reply, the leads, the errors and the time each stage took.
 """
 
 import argparse
@@ -15,10 +18,12 @@ import re
 import sys
 import uuid
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Any, get_args
 
 from langchain_core.messages import AIMessage, HumanMessage
 
+from partner_agents.brands import BrandPackError, check_pack, has_errors, load_pack
 from partner_agents.config import Settings, get_settings
 from partner_agents.graph.build import TurnResult, build_app_deps, build_graph, run_turn
 from partner_agents.graph.scout import ScoutDeps, build_scout_graph
@@ -35,6 +40,7 @@ from partner_agents.schemas import (
     RouteDecision,
     StageError,
 )
+from partner_agents.storage.mongo import build_repository
 from partner_agents.storage.repo import InMemoryRepository
 from partner_agents.web.fetch import Fetcher
 from partner_agents.web.search import SearchService, build_providers
@@ -238,6 +244,32 @@ async def _ask(args: argparse.Namespace, settings: Settings) -> str:
     return render_turn(result)
 
 
+async def _brand_load(args: argparse.Namespace, settings: Settings) -> tuple[str, int]:
+    """Validate a brand pack and save its profile. The int is the exit code."""
+    try:
+        pack = load_pack(Path(args.file))
+    except BrandPackError as exc:
+        return str(exc), 1
+    findings = check_pack(pack, settings.call_playbook)
+    lines = [str(f) for f in findings]
+    name = pack.brand.brand_name
+    if has_errors(findings):
+        return "\n".join([f"{name}: not loaded.", *lines]), 1
+    if args.check:
+        return "\n".join([f"{name}: the pack is valid.", *lines]), 0
+    repo = build_repository(settings)
+    try:
+        await repo.save_profile(args.user, pack.brand)
+    finally:
+        close = getattr(repo, "aclose", None)
+        if close is not None:
+            await close()
+    where = "MongoDB" if settings.mongodb_uri else "memory only (set MONGODB_URI to keep it)"
+    if pack.playbook and pack.playbook != settings.call_playbook:
+        lines.append(f"note: set CALL_PLAYBOOK={pack.playbook} to call with this pack's playbook")
+    return "\n".join([f"{name}: profile saved for user {args.user} in {where}.", *lines]), 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="partner_agents.cli", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -250,6 +282,12 @@ def build_parser() -> argparse.ArgumentParser:
     scout.add_argument("--partner-type", choices=get_args(PartnerType))
     scout.add_argument("--category", help="product category, overrides the parsed one")
     scout.add_argument("--location", help="location, overrides the parsed one")
+    brand = commands.add_parser("brand", help="onboard a brand from a pack file")
+    actions = brand.add_subparsers(dest="action", required=True)
+    load = actions.add_parser("load", help="validate a brand pack and save its profile")
+    load.add_argument("file", help="for example data/brands/ember_and_oak.toml")
+    load.add_argument("--user", required=True, help="the user id the profile belongs to")
+    load.add_argument("--check", action="store_true", help="only list what is missing or wrong")
     return parser
 
 
@@ -260,6 +298,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "gmail-auth":
         print(f"Gmail authorised. Token saved to {authorize(settings)}")
         return 0
+    if args.command == "brand":
+        text, code = asyncio.run(_brand_load(args, settings))
+        print(text)
+        return code
     command = _ask if args.command == "ask" else _scout
     print(asyncio.run(command(args, settings)))
     return 0

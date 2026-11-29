@@ -1,0 +1,56 @@
+# Brand pack: a second fictional brand, to show that a new customer needs a file and no code.
+# Invented from scratch; no real company, product or certification.
+playbook = "partner_intro"
+approved_numbers = ["8", "12", "18", "10"]   # bottle ounces, case count, shelf life in months, days
+
+[brand]
+brand_name = "Ember & Oak"
+product = "smoked chilli hot sauce"
+value_prop = "small-batch smoked chilli hot sauce for specialty grocery and independent restaurants"
+sender_name = "Tomas Alvarez"
+sender_email = "tomas@ember-and-oak.example"
+founder_name = "Tomas Alvarez"
+category = "hot sauce"
+target_regions = ["Texas", "Oklahoma", "Louisiana"]
+timezone = "America/Chicago"
+sign_off = "Thanks from everyone at Ember and Oak"
+
+[[brand.approved_facts]]
+id = "F-1"
+text = "Our sauce is made in small batches and smoked over oak in a single kitchen."
+tags = ["categories", "quality"]
+
+[[brand.approved_facts]]
+id = "F-2"
+text = "The sauce has a short ingredient list, with no added sugar and no artificial colour."
+tags = ["categories", "natural", "diet"]
+
+[[brand.approved_facts]]
+id = "F-3"
+text = "We sell an 8-ounce bottle in cases of 12, and the sauce keeps for 18 months unopened."
+tags = ["volume", "format", "shelf"]
+
+[[brand.approved_facts]]
+id = "F-4"
+text = "We ship from one warehouse and can fill a first order within 10 days."
+tags = ["volume", "territory", "fulfilment"]
+
+[[brand.approved_facts]]
+id = "F-5"
+text = "We are looking for partners who serve specialty grocers and independent restaurants."
+tags = ["accounts", "specialty", "grocery", "restaurant"]
+
+[[brand.approved_facts]]
+id = "F-6"
+text = "We can send a tasting set to a buyer who asks for one."
+tags = ["accounts", "samples"]
+
+[[brand.approved_facts]]
+id = "F-7"
+text = "Our founder talks to every new partner before a first order is placed."
+tags = ["role", "founder"]
+
+[[brand.approved_facts]]
+id = "F-8"
+text = "We are focused on the South Central states: Texas, Oklahoma and Louisiana."
+tags = ["territory", "texas", "oklahoma", "louisiana"]
