@@ -148,6 +148,8 @@ Open <http://localhost:7860/ui> and type *"Find snack food brokers in California
 
 > **Live demo:** <https://cpg-partner-agents.onrender.com>, the same container on Render's free plan with MongoDB Atlas and Qdrant Cloud ([docs/DEPLOY.md](docs/DEPLOY.md)). Demo mode is on, so nothing is sent and nobody is dialled. Visitors share a daily model budget, and once it is used up the app says so until midnight UTC. To fit in 512 MB, the hosted demo embeds with the same model on Cloudflare Workers AI (ADR-031), so page text and queries go to Cloudflare.
 
+Deploying this for a brand of your own? [docs/CUSTOMER_GUIDE.md](docs/CUSTOMER_GUIDE.md) covers accounts, onboarding a brand, what a search costs, where data goes and what to do when it breaks.
+
 <details>
 <summary>Docker, command line and optional services</summary>
 

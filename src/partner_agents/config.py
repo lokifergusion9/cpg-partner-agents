@@ -105,6 +105,15 @@ BUILTIN_SEARCH_DOMAIN_BLOCKLIST: frozenset[str] = frozenset(
     }
 )
 
+# Paid list prices in US dollars per million tokens, (input, output), read on 29 Nov 2026 from
+# third-party price trackers that cite the vendors (not from the vendors' own pages: check them
+# before you budget). Used only by ``eval.cost`` to turn measured token counts into a cost range;
+# the free tiers cost nothing. Keys are the model ids in ``LLM_MODEL_*``.
+PRICE_TABLE: dict[str, tuple[float, float]] = {
+    "gemini-3.5-flash-lite": (0.30, 2.50),  # output includes thinking tokens
+    "openai/gpt-oss-20b": (0.075, 0.30),  # Groq; its launch price was 0.10 / 0.50
+}
+
 _GMAIL_DIR = Path.home() / ".partner_agents"
 
 
