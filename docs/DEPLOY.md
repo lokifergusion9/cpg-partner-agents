@@ -45,7 +45,8 @@ Every push to `main` redeploys (`autoDeploy: true`).
 
 ## Limits to know
 
-- **It sleeps after 15 idle minutes.** The next visit waits about a minute. Open it a few minutes before showing it.
+- **It sleeps after 15 idle minutes.** The next visit waits about a minute. Open it a few minutes before showing it, or keep it awake with a 5-minute uptime monitor on `/api/health` (Render's free plan gives 750 instance hours a month per workspace, enough for one always-on service; see [RUNBOOK.md](RUNBOOK.md)).
+- **When something breaks,** start with `/api/health?deep=1` and [RUNBOOK.md](RUNBOOK.md).
 - **Model budget.** `LLM_DAILY_LIMIT=450` model calls a day for everyone together; after that, visitors see a message pointing to the video and the local setup. A simulated call uses about 40-90 calls, a partner search about 10-20. The count resets at midnight UTC and on every restart; Gemini's own daily limit still applies, and Groq takes over when Gemini answers 429.
 - **Discovery searches** are limited to 5 an hour per visitor and per IP (`RATE_LIMIT_RUNS_PER_HOUR`), at most 5 results each (`DEMO_MODE`).
 - **Nothing is sent.** `DEMO_MODE=true` forces the outbox and the mock voice whatever else is set.

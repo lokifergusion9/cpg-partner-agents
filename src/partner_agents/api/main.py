@@ -4,6 +4,7 @@
 from settings on startup, so importing this module stays cheap.
 """
 
+import logging
 import secrets
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
@@ -35,7 +36,14 @@ def create_app(
         try:  # from here on, whatever fails during startup still closes the dependencies
             ensure_indexes = getattr(owned.repo, "ensure_indexes", None)
             if ensure_indexes is not None:  # MongoDB: indexes and TTLs (HLD §8.1)
-                await ensure_indexes()
+                try:
+                    await ensure_indexes()
+                except Exception as exc:
+                    # The app still starts: /api/health?deep=1 says "down" and the next start
+                    # creates the indexes (T-69, runbook "Atlas unreachable").
+                    logging.getLogger(__name__).error(
+                        "mongo indexes not created", extra={"error_type": type(exc).__name__}
+                    )
             # Qdrant has no TTL: drop the chunks of pages that have expired from MongoDB (T-35).
             await expire_old_chunks(owned.scout.store, owned.clock(), owned.settings.data_ttl_days)
             if owned.rate_limiter is None:

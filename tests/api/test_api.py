@@ -1,5 +1,6 @@
 """Every API route, offline: discovery -> outreach -> pending -> approve -> outboxed (HLD §7)."""
 
+import asyncio
 from collections.abc import Iterator
 from typing import Any
 
@@ -9,10 +10,14 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from qdrant_client import AsyncQdrantClient
 
+from partner_agents import llm
+from partner_agents.api import routes
 from partner_agents.api.main import create_app
 from partner_agents.config import Settings
 from partner_agents.graph.build import AppDeps
+from partner_agents.retrieval.store import VectorStore
 from partner_agents.schemas import EmailDraft, RouteDecision
+from partner_agents.storage.repo import InMemoryRepository
 from tests.graph.test_build import (  # noqa: F401  (fixtures are used by name)
     ACME,
     BETA,
@@ -231,6 +236,98 @@ def test_health_is_open_and_reveals_no_secret(client: AsyncQdrantClient) -> None
         "search": "tavily",
     }
     assert "s3cret" not in response.text
+
+
+def deep_health(client: AsyncQdrantClient, **settings: Any) -> Any:  # noqa: F811
+    with keyed(client, **settings) as web:
+        return web.get("/api/health", params={"deep": 1})
+
+
+def test_deep_health_pings_the_stores_and_reports_the_model_budget(
+    client: AsyncQdrantClient,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(llm, "_daily", llm._DailyCounter())
+    response = deep_health(client, llm_daily_limit=10)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "ok" and body["llm"] == "gemini"  # the shallow fields stay
+    assert body["deep"] == {
+        "mongo": "ok",
+        "qdrant": "ok",
+        "model_calls_today": 0,
+        "model_calls_limit": 10,
+        "budget": "ok",
+    }
+
+
+def test_deep_health_without_a_budget_has_no_limit(
+    client: AsyncQdrantClient,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(llm, "_daily", llm._DailyCounter())
+    deep = deep_health(client).json()["deep"]
+    assert deep["model_calls_limit"] is None and deep["budget"] == "ok"
+
+
+def test_deep_health_says_when_the_budget_is_spent_but_the_app_is_up(
+    client: AsyncQdrantClient,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    counter = llm._DailyCounter()
+    monkeypatch.setattr(llm, "_daily", counter)
+    for _ in range(3):
+        counter.spend(3)
+    response = deep_health(client, llm_daily_limit=3)
+    assert response.status_code == 200 and response.json()["status"] == "ok"
+    assert response.json()["deep"]["budget"] == "spent"
+    assert response.json()["deep"]["model_calls_today"] == 3
+
+
+@pytest.mark.parametrize("store", ["mongo", "qdrant"])
+def test_deep_health_is_503_when_a_store_is_down_and_leaks_no_detail(
+    client: AsyncQdrantClient,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    store: str,
+) -> None:
+    async def down(self: Any) -> None:
+        raise ConnectionError("mongodb+srv://user:hunter2@cluster0.example.net unreachable")
+
+    target = InMemoryRepository if store == "mongo" else VectorStore
+    monkeypatch.setattr(target, "ping", down)
+    response = deep_health(client)
+    assert response.status_code == 503
+    body = response.json()
+    assert body["status"] == "degraded"
+    assert body["deep"][store] == "down"
+    assert body["deep"]["qdrant" if store == "mongo" else "mongo"] == "ok"
+    assert "hunter2" not in response.text and "cluster0" not in response.text
+
+
+def test_a_store_that_hangs_is_down_after_the_timeout(
+    client: AsyncQdrantClient,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def hang(self: Any) -> None:
+        await asyncio.sleep(30)
+
+    monkeypatch.setattr(InMemoryRepository, "ping", hang)
+    monkeypatch.setattr(routes, "HEALTH_TIMEOUT_S", 0.05)
+    response = deep_health(client)
+    assert response.status_code == 503 and response.json()["deep"]["mongo"] == "down"
+
+
+def test_the_shallow_check_makes_no_store_call(
+    client: AsyncQdrantClient,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def boom(self: Any) -> None:
+        raise AssertionError("the shallow check must not ping")
+
+    monkeypatch.setattr(InMemoryRepository, "ping", boom)
+    monkeypatch.setattr(VectorStore, "ping", boom)
+    with keyed(client) as web:
+        assert web.get("/api/health").status_code == 200
 
 
 def test_demo_mode_does_not_ask_for_the_key(client: AsyncQdrantClient) -> None:  # noqa: F811

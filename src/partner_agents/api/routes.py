@@ -5,12 +5,14 @@ demo mode). The call routes run the call sub-graph (``graph/call.py``); ``/simul
 demo persona against it (``calls/simulator.py``).
 """
 
+import asyncio
 import logging
 import secrets
 import uuid
+from collections.abc import Awaitable, Callable
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Path, Query, Request
+from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from partner_agents.api.errors import ApiError
@@ -25,7 +27,7 @@ from partner_agents.graph.build import (
 )
 from partner_agents.graph.call import CallDeps, CallGraph, CallNotActive, run_call_turn
 from partner_agents.graph.followup import FollowupAction, FollowupRefused, decide_followup
-from partner_agents.llm import DAILY_LIMIT_MESSAGE, daily_limit_reached
+from partner_agents.llm import DAILY_LIMIT_MESSAGE, daily_limit_reached, daily_usage
 from partner_agents.schemas import (
     ApprovalDecision,
     BrandProfile,
@@ -354,14 +356,49 @@ async def get_call(call_id: CallId, user_id: UserId, ctx: Ctx) -> CallRecord:
 # --- health -------------------------------------------------------------------------
 
 
+HEALTH_TIMEOUT_S = 3.0  # a deep check must answer, even when a store hangs
+
+
+async def _probe(check: Callable[[], Awaitable[None]]) -> str:
+    """ "ok" or "down": no error text, since the route is open."""
+    try:
+        await asyncio.wait_for(check(), timeout=HEALTH_TIMEOUT_S)
+    except Exception:
+        return "down"
+    return "ok"
+
+
 @open_router.get("/health")
-async def health(ctx: Ctx) -> dict[str, str]:
-    """Configuration only: no outbound call, no secret and no key."""
+async def health(
+    ctx: Ctx, response: Response, deep: Annotated[bool, Query()] = False
+) -> dict[str, Any]:
+    """Configuration only: no outbound call, no secret and no key.
+
+    ``?deep=1`` also pings MongoDB and Qdrant (3 s each) and reports today's model calls against
+    ``LLM_DAILY_LIMIT``. A store that is down gives status ``degraded`` and HTTP 503, so an uptime
+    monitor can alert on it; a spent budget is reported, not an outage (HLD §7).
+    """
     settings = ctx.deps.settings
-    return {
+    body: dict[str, Any] = {
         "status": "ok",
         "llm": settings.llm_provider,
         "qdrant": "local" if settings.qdrant_is_local else "remote",
         "mongo": "memory" if settings.mongo_is_in_memory else "configured",
         "search": settings.search_provider,
     }
+    if deep:
+        mongo, qdrant = await asyncio.gather(
+            _probe(ctx.deps.repo.ping), _probe(ctx.deps.scout.store.ping)
+        )
+        used, limit = daily_usage(settings)
+        body["deep"] = {
+            "mongo": mongo,
+            "qdrant": qdrant,
+            "model_calls_today": used,
+            "model_calls_limit": limit or None,
+            "budget": "spent" if limit and used >= limit else "ok",
+        }
+        if "down" in (mongo, qdrant):
+            body["status"] = "degraded"
+            response.status_code = 503
+    return body

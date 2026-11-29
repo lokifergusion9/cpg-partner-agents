@@ -10,6 +10,8 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from pymongo.errors import PyMongoError
+from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 logger = logging.getLogger(__name__)
@@ -69,6 +71,19 @@ def install_error_handlers(app: FastAPI) -> None:
     async def http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:
         code = _STATUS_CODES.get(exc.status_code, "http_error")
         return _response(exc.status_code, code, str(exc.detail))
+
+    async def store_unavailable(request: Request, exc: Exception) -> JSONResponse:
+        """MongoDB or Qdrant cannot be reached (HLD §11): 503, with no host or driver text."""
+        logger.error("store unavailable", extra={"error_type": type(exc).__name__})
+        return _response(
+            503,
+            "store_unavailable",
+            "A data store is not reachable right now. Please try again in a minute.",
+            retry_after_s=30,
+        )
+
+    for store_error in (PyMongoError, ResponseHandlingException, UnexpectedResponse):
+        app.add_exception_handler(store_error, store_unavailable)
 
     @app.exception_handler(Exception)
     async def unexpected(request: Request, exc: Exception) -> JSONResponse:

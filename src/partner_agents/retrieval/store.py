@@ -60,6 +60,10 @@ class _QdrantCollection:
 
     _INDEXES: tuple[tuple[str, models.PayloadSchemaType], ...] = ()
 
+    async def ping(self) -> None:
+        """Raise when Qdrant cannot be reached (``/api/health?deep=1``)."""
+        await self._client.get_collections()
+
     def __init__(self, client: AsyncQdrantClient, embedder: Embedder, collection: str) -> None:
         self._client = client
         self._embedder = embedder

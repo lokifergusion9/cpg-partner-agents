@@ -81,6 +81,9 @@ class MongoRepository:
         repo._client = client
         return repo
 
+    async def ping(self) -> None:
+        await self._db.command("ping")
+
     async def aclose(self) -> None:
         if self._client is not None:
             await self._client.close()

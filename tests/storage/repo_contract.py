@@ -171,6 +171,9 @@ class RepositoryContract:
     def repo(self, clock: FakeClock) -> Repository:
         raise NotImplementedError("subclasses build the repository under test")
 
+    def test_ping_succeeds_on_a_reachable_store(self, repo: Repository) -> None:
+        run(repo.ping())
+
     # --- leads ----------------------------------------------------------------------
 
     def test_lead_round_trip(self, repo: Repository) -> None:

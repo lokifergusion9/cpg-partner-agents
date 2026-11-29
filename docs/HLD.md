@@ -606,7 +606,7 @@ A new customer is one TOML file, not a code change. The file has an optional `pl
 
 ## 7. API (`api/`)
 
-All routes are under `/api` (docs at `/api/docs`). JSON in and out. `user_id` and `thread_id` match `[A-Za-z0-9_-]{1,64}`. `/health` is open and reports configuration only (no outbound call, no secret). The `/calls` routes take `?user_id`; an unknown call (or another user's) is 404 `call_not_found`, a turn that does not fit the call's state is 409 (`call_ended`, `call_already_started`, `call_not_started`, `profile_not_found`), and 503 `calls_unavailable` means no call agent is configured. If `APP_API_KEY` is set, the `X-API-Key` header is required (not in demo mode, which uses a per-session anonymous `user_id` plus rate limits).
+All routes are under `/api` (docs at `/api/docs`). JSON in and out. `user_id` and `thread_id` match `[A-Za-z0-9_-]{1,64}`. `/health` is open and reports configuration only (no outbound call, no secret). `/health?deep=1` (T-69) also pings MongoDB (`Repository.ping()`) and Qdrant (`VectorStore.ping()`, one `get_collections`) with a 3 s timeout each, and reports the model calls made today (this process, UTC day) against `LLM_DAILY_LIMIT`. Each store is `ok` or `down` and nothing else: no error text, host or key. A store that is down gives `status: degraded` with HTTP 503, so an uptime monitor can alert on it; a spent budget (`budget: spent`) is reported with 200, because the app is up and answers with the budget message. The `/calls` routes take `?user_id`; an unknown call (or another user's) is 404 `call_not_found`, a turn that does not fit the call's state is 409 (`call_ended`, `call_already_started`, `call_not_started`, `profile_not_found`), and 503 `calls_unavailable` means no call agent is configured. If `APP_API_KEY` is set, the `X-API-Key` header is required (not in demo mode, which uses a per-session anonymous `user_id` plus rate limits).
 
 | Method | Path | Body / query | Returns |
 |---|---|---|---|
@@ -623,7 +623,7 @@ All routes are under `/api` (docs at `/api/docs`). JSON in and out. `user_id` an
 | POST | `/calls/{call_id}/followup` | `?user_id` + `{action: "approve" \| "reject", edit?: {subject, body}}` | `OutreachDraft` as saved: the booked call's confirmation email, rejected or approved and dispatched like every draft (`dispatch_email`: outreach mode, allowlist; `outboxed` by default). The draft is found only through the caller's call record (`followup_draft_id`), never by draft id, so a chat draft waiting in a thread cannot be approved twice. An edit goes through `enforce_body` again. 404 `call_not_found` / `no_followup`, 409 `followup_decided`, 422 `edit_breaks_policy` (`graph/followup.py`; the Call tab has the same two buttons) |
 | GET | `/calls` | `?user_id&outcome?` | `list[CallRecord]` (turns omitted) |
 | GET | `/calls/{call_id}` | | `CallRecord` |
-| GET | `/health` | | `{status, llm, qdrant, mongo, search}` |
+| GET | `/health` | `?deep=1` (optional) | `{status, llm, qdrant, mongo, search}`; with `deep`, also `deep: {mongo, qdrant, model_calls_today, model_calls_limit, budget}` |
 
 ```jsonc
 // POST /api/chat
@@ -801,7 +801,7 @@ Validation rules in `Settings`: secrets are `SecretStr` (masked in `repr` and du
 | LLM 429 / 5xx / timeout | Retry: 4 attempts, exponential backoff with jitter, honouring `Retry-After`. |
 | Structured output fails validation | One retry with the error appended. Then a `StageError` and the page is skipped. |
 | Every page fails | Reply "no usable pages", list the reasons, and suggest a broader query. |
-| Qdrant / Mongo unavailable at startup | `/health` reports degraded. Requests that need the store return `503 store_unavailable`. |
+| Qdrant / Mongo unavailable at startup | The app still starts (indexes are not created, the checkpointer falls back to memory, the Qdrant cleanup is skipped; each is logged with the error type only). `/health?deep=1` reports `degraded` (HTTP 503). A request that reaches the dead store returns `503 store_unavailable` (`retry_after_s` 30, no host or driver text; MongoDB `ConnectionFailure` and Qdrant `ResponseHandlingException`). T-69, `docs/RUNBOOK.md`. |
 | Approval never arrives | The thread stays paused. Drafts remain `pending_approval`. No timeouts send anything. |
 
 Every node is wrapped by a decorator (`observability.timed_node`) that records `timings_ms[node]`, catches unexpected exceptions into a `StageError` in the update's `errors` (code = the exception class name, message redacted of contact values), and re-raises only for programming errors in tests (`STRICT_NODES=true`).

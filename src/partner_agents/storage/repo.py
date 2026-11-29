@@ -25,6 +25,10 @@ from partner_agents.schemas import (
 class Repository(Protocol):
     """Persistence for leads, outreach, runs, pages, the search cache, profiles and calls."""
 
+    async def ping(self) -> None:
+        """Raise when the store cannot be reached (``/api/health?deep=1``)."""
+        ...
+
     # leads: oldest first, ties in save order
     async def save_leads(self, leads: Sequence[Lead]) -> None: ...
     async def get_lead(self, user_id: str, lead_id: str) -> Lead | None: ...
@@ -91,6 +95,9 @@ class InMemoryRepository:
         self._searches: dict[str, tuple[datetime, list[SearchHit]]] = {}
         self._profiles: dict[str, BrandProfile] = {}
         self._calls: dict[str, CallRecord] = {}
+
+    async def ping(self) -> None:
+        return None
 
     # leads
 

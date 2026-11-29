@@ -284,6 +284,11 @@ class _DailyCounter:
             self._roll()
             return limit > 0 and self.count >= limit
 
+    def used(self) -> int:
+        with self._lock:
+            self._roll()
+            return self.count
+
     def spend(self, limit: int) -> None:
         with self._lock:
             self._roll()
@@ -302,6 +307,11 @@ def daily_limit_reached(settings: Settings | None = None) -> bool:
     instead of a half-run turn; ``llm_slot`` is the hard stop.
     """
     return _daily.exhausted((settings or get_settings()).llm_daily_limit)
+
+
+def daily_usage(settings: Settings | None = None) -> tuple[int, int]:
+    """(model calls made today, ``LLM_DAILY_LIMIT``); a limit of 0 means no budget."""
+    return _daily.used(), (settings or get_settings()).llm_daily_limit
 
 
 @asynccontextmanager

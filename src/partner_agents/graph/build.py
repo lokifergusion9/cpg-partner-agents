@@ -183,19 +183,29 @@ def build_checkpointer(settings: Settings) -> BaseCheckpointSaver[Any] | None:
 
     It uses the same allowlisted serializer as the default saver, so a stored checkpoint
     cannot revive an arbitrary class. Checkpoints expire with ``DATA_TTL_DAYS``.
+
+    The saver connects when it is built. When MongoDB cannot be reached the app starts anyway
+    with in-memory checkpoints (a paused approval does not survive a restart until the next
+    start with MongoDB up), so that ``/api/health?deep=1`` can say what is wrong (T-69).
     """
     if settings.mongodb_uri is None:
         return None
     from langgraph.checkpoint.mongodb import MongoDBSaver
     from pymongo import MongoClient
+    from pymongo.errors import ConnectionFailure
 
     client: Any = MongoClient(settings.mongodb_uri.get_secret_value(), tz_aware=True)
-    return MongoDBSaver(
-        client,
-        db_name=settings.mongodb_database,
-        serde=checkpoint_serde(),
-        ttl=settings.data_ttl_days * 86400,
-    )
+    try:
+        return MongoDBSaver(
+            client,
+            db_name=settings.mongodb_database,
+            serde=checkpoint_serde(),
+            ttl=settings.data_ttl_days * 86400,
+        )
+    except ConnectionFailure as exc:
+        logger.error("mongo checkpointer unavailable", extra={"error_type": type(exc).__name__})
+        client.close()
+        return None
 
 
 def checkpoint_serde() -> JsonPlusSerializer:
