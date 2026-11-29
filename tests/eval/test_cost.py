@@ -30,15 +30,11 @@ def test_per_search_tokens_come_from_an_e2e_report(tmp_path: Path) -> None:
     assert cost.per_search_tokens(report) == {"extractor": 19145.8, "router": 1081.3}
 
 
-def test_per_call_tokens_average_the_agent_roles_and_skip_the_eval_roles(tmp_path: Path) -> None:
-    items = [
-        {"id": "p1", "tokens": {"caller": 1000, "classifier": 500, "simulator": 9999}},
-        {"id": "p2", "tokens": {"caller": 3000, "classifier": 1500}},
-        {"id": "p3", "ok": None, "error": "failed"},  # excluded: no tokens
-    ]
+def test_per_call_tokens_are_the_agents_roles_of_a_calls_report(tmp_path: Path) -> None:
+    metrics = {"tokens_per_call": {"caller": 8555.9, "classifier": 5531.25, "simulator": 3836.2}}
     report = tmp_path / "calls.json"
-    report.write_text(json.dumps({"items": items}), encoding="utf-8")
-    assert cost.per_call_tokens(report) == {"caller": 2000.0, "classifier": 1000.0}
-    (tmp_path / "old.json").write_text(json.dumps({"items": [{"id": "x"}]}), encoding="utf-8")
+    report.write_text(json.dumps({"metrics": metrics}), encoding="utf-8")
+    assert cost.per_call_tokens(report) == {"caller": 8555.9, "classifier": 5531.25}
+    (tmp_path / "old.json").write_text(json.dumps({"metrics": {}}), encoding="utf-8")
     with pytest.raises(ValueError, match="no per-call tokens"):
         cost.per_call_tokens(tmp_path / "old.json")

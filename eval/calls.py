@@ -219,7 +219,6 @@ def item_of(result: CallResult, rules: dict[str, Any], played: Played) -> dict[s
         "violations": dict(sent_failures(record)),
         "regenerated": sum(t.regenerated for t in record.turns),
         "fallbacks": sum(t.used_fallback for t in record.turns),
-        "tokens": dict(record.tokens),  # per role: caller and classifier are the agent's cost
         "must_hold": held,
         "judge": None
         if judged is None

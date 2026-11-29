@@ -48,21 +48,19 @@ def per_search_tokens(report: Path) -> dict[str, float]:
 
 
 def per_call_tokens(report: Path) -> dict[str, float]:
-    """Mean agent tokens per role for one call (caller, classifier), from a calls report whose
-    items carry ``tokens`` (reports written from 29 Nov on). The simulator and judge are the
-    eval's cost, not the product's, and are left out."""
-    items = [i for i in json.loads(report.read_text(encoding="utf-8"))["items"] if i.get("tokens")]
-    if not items:
+    """Mean agent tokens per role for one call (caller, classifier), from a calls report's
+    ``tokens_per_call``. The simulator and judge are the eval's cost, not the product's, and are
+    left out."""
+    per_call = json.loads(report.read_text(encoding="utf-8"))["metrics"].get("tokens_per_call")
+    if not per_call:
         raise ValueError(f"{report.name} has no per-call tokens")
-    out: dict[str, float] = {}
-    for role in ("caller", "classifier"):
-        out[role] = sum(i["tokens"].get(role, 0) for i in items) / len(items)
-    return out
+    return {role: float(per_call[role]) for role in ("caller", "classifier") if role in per_call}
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = list(argv if argv is not None else sys.argv[1:])
     search = Path(args[0]) if args else RESULTS / "2026-11-26_e2e_none.json"
+    default_call = next(RESULTS.glob("2026-11-26_calls_gemini_judge-*.json"))  # n=20, test split
     search_tokens = per_search_tokens(search)
     low, high = cost_range(search_tokens)
     total = sum(search_tokens.values())
@@ -70,8 +68,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"search: {total:,.0f} tokens ({search.name}); ${low:.4f} to ${high:.4f} each; "
         f"100 searches ${100 * low:.2f} to ${100 * high:.2f}"
     )
-    if len(args) > 1:
-        call = Path(args[1])
+    if True:
+        call = Path(args[1]) if len(args) > 1 else default_call
         call_tokens = per_call_tokens(call)
         low, high = cost_range(call_tokens)
         print(

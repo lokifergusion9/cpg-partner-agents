@@ -57,9 +57,9 @@ Free tiers cost nothing. For sizing a paid deployment, `uv run python -m eval.co
 | | Tokens | Source | At paid prices (Gemini `gemini-3.5-flash-lite`: $0.30 in / $2.50 out per 1M) | For 100 |
 |---|---|---|---|---|
 | One partner search (10 results) | 20,227 (extractor 19,146 + router 1,081), mean of 10 live queries | `eval/results/2026-11-26_e2e_none.json` | $0.0061 to $0.0506 | **$0.61 to $5.06** |
-| One simulated call | **not measured yet** | the per-call token field was added on 29 Nov (`eval/calls.py`), but every model call failed in the measuring run that day (free quotas used up), so no committed report has it | — | — |
+| One simulated call (agent side: caller + classifier) | 14,087 (caller 8,556 + classifier 5,531), mean over 20 calls | `eval/results/2026-11-26_calls_gemini_judge-groq-openai-gpt-oss-20b_simulator-groq-openai-gpt-oss-20b.json` (`tokens_per_call`; the 28 Nov dev run gave 13,215) | $0.0042 to $0.0352 | **$0.42 to $3.52** |
 
-To fill the second row, run `uv run python -m eval.run --suite calls --split dev --persona p001 --persona p004 --persona p006 --no-cache` on a day with quota, then `uv run python -m eval.cost eval/results/2026-11-26_e2e_none.json <that calls report>`. Until then there is no call price in this guide on purpose. Each turn of a call costs one classifier and one caller request (two model calls) on the agent side; the simulated partner and the judge are the evaluation's cost, not the product's.
+`uv run python -m eval.cost` prints both rows from those files. A call's figure leaves out the simulated partner and the judge (the evaluation's cost, not the product's). Each partner turn costs one classifier and one caller request (more when a line is regenerated). The call numbers are for the simulated calls of the evaluation; a real partner talking longer would cost more.
 
 **What the free tier carries.** The hosted demo allows 450 model calls a day for everyone together (`LLM_DAILY_LIMIT`); [DEPLOY.md](DEPLOY.md) puts a search at 10 to 20 calls and a simulated call at 40 to 90, so a few visitors can use the day's budget. Gemini's own 500 a day applies to the key.
 
