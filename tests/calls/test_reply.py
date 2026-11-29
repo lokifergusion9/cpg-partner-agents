@@ -185,6 +185,18 @@ def test_a_model_error_falls_back_without_ending_the_call() -> None:
     assert not failures(result.checks)
 
 
+def test_a_question_after_the_call_has_ended_gets_the_closing_line_of_the_playbook() -> None:
+    """The live demo (29 Nov): a `not_interested` call ended with "Would Tuesday at ten work?"."""
+    asks = CallerReply(text="Thank you. Would Tuesday at ten in the morning work for you?")
+    model = ScriptedChatModel.repeating(asks)
+    context = ctx("exit_politely", "ended", outcome="not_interested")
+    result = run(write_reply(model, PLAYBOOK, context, []))
+    assert result.used_fallback and "?" not in result.text
+    assert result.text.startswith("Thank you for your time")
+    assert not failures(result.checks)
+    assert "C-STAGE" in str(model.received[1][1].content)  # the retry told the model why
+
+
 @pytest.mark.parametrize(
     ("context", "contains"),
     [

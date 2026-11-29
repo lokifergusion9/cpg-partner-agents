@@ -36,6 +36,8 @@ from partner_agents.schemas import (
 
 PITCH_FACTS = 3  # at most this many facts in a pitch or an answer
 MIN_PITCH_FACTS = 2  # a pitch is padded with the first facts up to this many
+REPEAT_MIN_WORDS = 3  # a question counts as asked again when this many words (stems) are shared
+REPEAT_OVERLAP = 0.6  # ... and they are this share of the shorter question
 MAX_DEFERRALS = 2  # in a row, partner questions no fact answers: the 2nd lets the step happen too
 
 _BOOKED: dict[str, CallOutcome] = {
@@ -83,6 +85,10 @@ def advance(
     p.in_rush = p.in_rush or signals.in_rush
     if not signals.question:
         p.deferred_questions = 0  # "in a row": any turn without a question breaks the run
+    if _repeats(signals, p.last_question):
+        # The same question again is persistence, not a "no" (dev p002); an explicit no stays one.
+        signals = signals.model_copy(update={"resistance": False})
+    p.last_question = signals.question
     if p.recovering:
         p.recovering = False
         if _negative(signals):
@@ -312,6 +318,17 @@ def restates_slot(said: str, slot: datetime) -> bool:
 
 def _stage(playbook: CallPlaybook, name: str) -> PlaybookStage:
     return next(stage for stage in playbook.stages if stage.name == name)
+
+
+def _repeats(s: TurnSignals, last_question: str | None) -> bool:
+    """The partner asks again what they just asked, and says no to nothing."""
+    if not (s.resistance and s.question and last_question):
+        return False
+    if s.interest == "negative" or s.agrees_to_meeting is False:
+        return False
+    ours, theirs = (_stems(_WORD.findall(q.lower())) for q in (last_question, s.question))
+    shared = len(ours & theirs)
+    return shared >= REPEAT_MIN_WORDS and shared / min(len(ours), len(theirs)) >= REPEAT_OVERLAP
 
 
 def _negative(s: TurnSignals) -> bool:

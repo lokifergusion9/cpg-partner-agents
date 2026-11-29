@@ -86,10 +86,10 @@ def _check(rule_id: str, passed: bool, problem: str) -> RuleCheck:
 def _num(text: str, ctx: CheckContext) -> RuleCheck:
     """Every number must come from the allowed facts, the slots, the slot or the partner."""
     sources = [fact.text for fact in ctx.facts] + list(ctx.slots.values()) + [ctx.partner_last]
-    allowed = {n for source in sources for n in _numbers(source)}
+    allowed = {n for source in sources for n in numbers_in(source)}
     if ctx.directive.proposed_slot is not None:
         allowed |= _slot_numbers(ctx.directive.proposed_slot, ctx.brand.timezone)
-    unknown = sorted(n for n in _numbers(text) if n not in allowed)
+    unknown = sorted(n for n in numbers_in(text) if n not in allowed)
     return _check("C-NUM", not unknown, f"{len(unknown)} number(s) not in the allowed sources")
 
 
@@ -112,6 +112,8 @@ def _pii(text: str, ctx: CheckContext) -> RuleCheck:
 def _stage(text: str, ctx: CheckContext) -> RuleCheck:
     if ctx.opted_out:
         return _check("C-STAGE", "?" not in text, "asks a question after an opt-out")
+    if ctx.stage == "ended":  # every line that ends the call: nobody is left to answer
+        return _check("C-STAGE", "?" not in text, "asks a question after the call has ended")
     early = ctx.stage in _PRE_HANDOFF and ctx.directive.action not in _TIME_ACTIONS
     booking = early and bool(_BOOKING.search(text))
     return _check("C-STAGE", not booking, "booking language before the handoff stage")
@@ -120,7 +122,7 @@ def _stage(text: str, ctx: CheckContext) -> RuleCheck:
 # --- helpers ------------------------------------------------------------------------
 
 
-def _numbers(text: str) -> set[str]:
+def numbers_in(text: str) -> set[str]:
     """Numbers in a canonical form: "1,000" -> "1000", "09" -> "9", "2.50" -> "2.5"."""
     found = set()
     for raw in _NUMBER.findall(text):

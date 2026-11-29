@@ -93,6 +93,31 @@ CASES: list[tuple[str, str, CheckContext, list[str]]] = [
         ["C-STAGE"],
     ),
     (
+        # the live demo (29 Nov): `not_interested`, stage `ended`, and the line still offered a time
+        "question-after-the-call-has-ended",
+        "Thank you for your time. Would Tuesday at ten in the morning work for you?",
+        ctx("exit_politely", "ended", outcome="not_interested"),
+        ["C-STAGE"],
+    ),
+    (
+        "question-in-the-closing-sign-off",
+        "We have you down for Tuesday. Anything else? Thanks from all of us at Hearthside Crumbs!",
+        ctx("close", "ended", outcome="meeting_booked"),
+        ["C-STAGE"],
+    ),
+    (
+        "clean-exit-without-a-question",
+        "Thank you for your time today. I will leave it there.",
+        ctx("exit_politely", "ended", outcome="not_interested"),
+        [],
+    ),
+    (
+        "a-question-is-fine-while-the-call-goes-on",
+        "Would Tuesday 17 November at 11:00 am work for you?",
+        ctx(directive=Directive(action="propose_slot", proposed_slot=SLOT), stage="handoff"),
+        [],
+    ),
+    (
         "clean-opt-out",
         "I am sorry. Nobody will call you again. Goodbye.",
         ctx("exit_politely", "ended", outcome="opted_out"),

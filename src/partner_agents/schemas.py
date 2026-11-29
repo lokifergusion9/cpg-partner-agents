@@ -359,6 +359,7 @@ class CallProgress(BaseModel):  # the stage machine's state (pure data)
     open_question_text: str | None = None  # that question, so closing answers it with facts
     partner_time: AwareDatetime | None = None  # a time the partner named that was not bookable
     deferred_questions: int = 0  # questions in a row that no approved fact answered
+    last_question: str | None = None  # the partner's question on the last turn, to spot a repeat
 
 
 class CallRecord(BaseModel):

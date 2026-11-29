@@ -576,6 +576,43 @@ def test_a_turn_that_returns_early_still_breaks_the_run_of_deferred_questions() 
     assert (directive.action, again.deferred_questions) == ("answer_question", 1)
 
 
+ASKED = "What does the brand want to cover in the meeting?"  # no approved fact answers it
+ASKED_AGAIN = "What does the brand want to cover?"
+
+
+def test_a_repeated_question_without_a_no_is_not_resistance() -> None:
+    """Dev p002: the partner asked the same thing again and again, the classifier read the repeats
+    as resistance, and once the deferral cap let the step happen the call ended `not_interested`."""
+    first, _ = turn(at("qualification"), question=ASKED)
+    assert first.last_question == ASKED
+    after, directive = turn(first, question=ASKED_AGAIN, resistance=True)
+    assert directive.action == "ask_slot" and after.retries_used == {}
+    assert after.outcome is None
+
+
+@pytest.mark.parametrize(
+    "signals",
+    [{"interest": "negative"}, {"agrees_to_meeting": False}],
+    ids=["interest-negative", "declines-the-meeting"],
+)
+def test_a_repeated_question_with_a_real_no_is_still_resistance(signals: dict[str, Any]) -> None:
+    first, _ = turn(at("qualification"), question=ASKED)
+    after, _ = turn(first, question=ASKED_AGAIN, resistance=True, **signals)
+    assert after.outcome == "disqualified" or after.retries_used == {"qualification": 1}
+
+
+def test_a_different_question_with_resistance_is_still_resistance() -> None:
+    first, _ = turn(at("qualification"), question=ASKED)
+    after, directive = turn(first, question="Who else do you sell to?", resistance=True)
+    assert directive.action == "retry_once" and after.retries_used == {"qualification": 1}
+
+
+def test_the_last_question_is_forgotten_after_a_turn_without_one() -> None:
+    first, _ = turn(at("qualification"), question=ASKED)
+    quiet, _ = turn(first, interest="positive")
+    assert quiet.last_question is None
+
+
 def test_closing_answers_one_unanswerable_question_then_signs_off_on_the_repeat() -> None:
     """p012: after the booking the partner asked the same question 6 more times."""
     closing = at("closing", closing_outcome="meeting_booked")
