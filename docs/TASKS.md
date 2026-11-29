@@ -334,6 +334,36 @@ Added 2026-11-29. The story these tasks build: **measured, gated, deployable**. 
 
 **Not worth doing for these roles (decided 29 Nov):** real voice calls (consent and legal risk, little extra signal), more agents or features (depth beats breadth), a second hosted copy, and Hindi personas (T-63 stays a stretch). T-51 (SSE progress) and T-52 (semantic cache) stay in M10: do them only if the latency or the daily budget becomes the visible problem.
 
+### Plan for 30 Nov 2026 (written 29 Nov, after the push of `2e5769b`)
+
+State: 13 commits pushed and deployed (CI green, `/api/health?deep=1` ok on Render). T-65 is ticked. T-66 to T-71 are built and tested offline but not ticked; T-72 is not started; T-73 has its code. Both free quotas were spent on 29 Nov: **Gemini resets at about 13:30 IST** (500 requests a day, shared with the live demo and its `LLM_DAILY_LIMIT`); Groq is a rolling 200K tokens a day. Do the quota-free steps first, then the Gemini steps in the order below, one suite at a time. Check a quota with one tiny call before a long run: a rate-limited run fails for the wrong reason and has to be discarded (29 Nov: the gate, the test split and the cost-measuring run all were).
+
+**Morning, no quota (about 1 h)**
+1. [ ] Rotate the Atlas password (Atlas, then `MONGODB_URI` in Render). Check the Atlas database user has no admin role and the Cloudflare token is the Workers AI template only (T-70). Then tick T-70 and update its Progress row.
+2. [ ] Check the live site (T-43/T-69): `/ui`, one cited answer, one simulated call; the agent's last line must not ask a question. Needs Gemini, so after 13:30 if the quota is still out.
+3. [ ] Add the GitHub repository secret `GROQ_API_KEY` (T-66).
+4. [ ] Create the UptimeRobot monitor on `/api/health`, every 5 minutes. After an idle hour open the live URL and note how long it took (T-69). Then tick T-69.
+5. [ ] Label 5 transcripts blind, about 2 h of your time (T-73): get a fresh sheet from the Gemini run in step 3 below with `--label-sheet`, then `uv run python -m eval.label_calls`. Do this while quota-bound runs wait.
+
+**After 13:30 IST, Gemini, in this order (about 330 requests, inside the 500 a day)**
+
+| # | Task | Command | About | Record |
+|---|---|---|---|---|
+| 1 | T-71 recall | `uv run python -m eval.run --suite extraction --no-cache` | 60 requests | EVAL §8 email recall vs 0.737 (precision must stay 1.000, eligible hallucination 0); tick T-71 if so, else write what happened |
+| 2 | T-67 live | on a local app with `MONGODB_URI` set: `cli brand load data/brands/ember_and_oak.toml --user acme`, a discovery in the UI, then one simulated call | 40 to 90 requests | Progress log row with the query, leads, call outcome; tick T-67 |
+| 3 | T-73 sheet | `uv run python -m eval.run --suite calls --split dev --no-cache --label-sheet eval/datasets/call_labels_sheet2.jsonl --roles simulator=groq:openai/gpt-oss-20b,judge=groq:openai/gpt-oss-20b` | about 250 requests | the 5 labels in the morning list; compare the judge afterwards |
+
+**Groq steps (any time Groq answers a tiny call; each is under 100K tokens)**
+4. [ ] T-66 calibration: `LLM_MODEL_*=openai/gpt-oss-20b LLM_RPM_LIMIT=20 uv run python -m eval.gate --provider groq`. If it fails with `call failed` lines in the log, stop: it is the quota. If it runs clean, set the floors in `eval/thresholds.toml` a little under what it measured, and commit.
+5. [ ] T-66 proof: push a throwaway branch that breaks the router prompt on purpose, open a PR, watch the `Eval gate` check fail; then a clean PR passes. Delete the branches. Tick T-66 (README already names the gate).
+
+**Not tomorrow (a different day each)**
+- T-65 clean test split (about 500 requests; needs a Gemini day of its own and Groq tokens for the simulator and judge). Record it as "after tuning on seen test calls".
+- T-72 model comparison (2 to 3 days, one provider per day).
+- T-68's last clause: someone who has not seen the repo follows `docs/CUSTOMER_GUIDE.md` section 2 to a working demo; then tick T-68.
+
+**End of day:** `bash scripts/prepush.sh`, commit per task (`T-xx: ...`), push only when you ask. Tag `v1.0.0` only after T-66 and T-71 have their live evidence; the README's results table must show only numbers from `eval/results/`.
+
 ## M10: Stretch (only after v1)
 
 - [ ] T-46 Vapi voice to an allowlisted, consenting number
