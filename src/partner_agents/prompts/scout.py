@@ -7,7 +7,7 @@ from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 from partner_agents.schemas import DiscoveryIntent, RetrievedChunk
 from partner_agents.web.safety import wrap_untrusted
 
-PROMPT_VERSION = "scout-v1"
+PROMPT_VERSION = "scout-v2"  # v2 (T-71): other_emails / other_phones
 
 EXTRACTION_SYSTEM = """\
 You extract business contact details from text taken from one web page.
@@ -24,6 +24,10 @@ return an empty list.
 - Copy values EXACTLY as they appear in the text. If a value is not literally in the text, \
 use null. Never guess, complete or repair an email address, phone number or name.
 - Email: only an address that appears in the text. Phone: only a number that appears in the text.
+- If the company has several addresses or numbers in the text, put the most useful one for a \
+first business approach (a general, sales or buyer contact) in email / phone, and the others in \
+other_emails / other_phones (at most 5 each). Never repeat the same value, and never list a \
+contact that belongs to a different company.
 - evidence_quote: copy, word for word, the shortest span (at most 300 characters) from the \
 text that contains the email or phone you returned. If you return neither, quote the span that \
 names the company.

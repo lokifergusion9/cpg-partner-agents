@@ -160,15 +160,16 @@ def score_page(row: ExtractionRow, leads: Sequence[Lead], source_text: str) -> P
     """Reduce one page's leads to a ``PageScore``. ``source_text`` is what the page showed."""
     source = normalise_source(source_text)
     gold_emails, gold_phones = frozenset(row.emails), frozenset(row.phones)
-    eligible = {lead.email.lower() for lead in leads if lead.outreach_eligible and lead.email}
-    phones = {lead.phone for lead in leads if lead.phone and lead.phone_status == "verified"}
-    proposed = [lead for lead in leads if lead.email]
+    # Every contact of a lead counts (T-71): a page with two addresses can now yield both.
+    eligible = {c.value.lower() for lead in leads for c in lead.emails if c.status == "verified"}
+    phones = {c.value for lead in leads for c in lead.phones if c.status == "verified"}
+    proposed = [c for lead in leads for c in lead.emails]
     gold_name = company_key(row.company_name)
     correct = [
         lead
         for lead in leads
-        if (lead.email and lead.email.lower() in gold_emails and lead.outreach_eligible)
-        or (lead.phone and lead.phone in gold_phones and lead.phone_status == "verified")
+        if any(c.status == "verified" and c.value.lower() in gold_emails for c in lead.emails)
+        or any(c.status == "verified" and c.value in gold_phones for c in lead.phones)
     ]
     return PageScore(
         id=row.id,
@@ -178,14 +179,14 @@ def score_page(row: ExtractionRow, leads: Sequence[Lead], source_text: str) -> P
         out_emails=frozenset(eligible),
         out_phones=frozenset(p for p in phones if p),
         proposed_emails=len(proposed),
-        hallucinated_emails=sum(lead.email_status == "not_in_source" for lead in proposed),
+        hallucinated_emails=sum(c.status == "not_in_source" for c in proposed),
         eligible_not_in_source=sum(not email_in_source(email, source) for email in eligible),
         contact_leads=len(correct),
         name_matches=sum(
             _same_company(company_key(lead.company_name), gold_name) for lead in correct
         ),
         ambiguous=row.ambiguous,
-        proposed_set=frozenset(lead.email.lower() for lead in proposed if lead.email),
+        proposed_set=frozenset(c.value.lower() for c in proposed),
     )
 
 

@@ -94,7 +94,7 @@ def test_page_text_cannot_leave_the_untrusted_block() -> None:
 
 
 def test_the_prompt_has_a_version() -> None:
-    assert PROMPT_VERSION == "scout-v1"
+    assert PROMPT_VERSION == "scout-v2"
 
 
 def test_a_location_of_none_reads_any() -> None:

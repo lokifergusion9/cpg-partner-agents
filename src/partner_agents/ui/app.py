@@ -103,13 +103,20 @@ def lead_rows(leads: Sequence[Lead]) -> list[list[str]]:
                 lead.company_name,
                 lead.partner_type or "",
                 lead.location or "",
-                lead.email or "",
+                _with_more(lead.email, len(lead.emails)),
                 EMAIL_BADGES.get(lead.email_status, lead.email_status) if lead.email else "",
-                lead.phone or "",
+                _with_more(lead.phone, len(lead.phones)),
                 f"[{host}]({lead.source_url})",
             ]
         )
     return rows
+
+
+def _with_more(primary: str | None, count: int) -> str:
+    """The best contact, and how many more the lead has (T-71)."""
+    if not primary:
+        return ""
+    return f"{primary} (+{count - 1} more)" if count > 1 else primary
 
 
 def draft_rows(drafts: Sequence[OutreachDraft]) -> list[list[str]]:

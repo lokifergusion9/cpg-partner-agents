@@ -107,6 +107,8 @@ class ExtractedLead(BaseModel):            # what the LLM returns (per page)
     partner_type: PartnerType | None = None
     email: str | None = None
     phone: str | None = None
+    other_emails: list[str] = Field(default_factory=list, max_length=5)   # T-71: further addresses
+    other_phones: list[str] = Field(default_factory=list, max_length=5)   # of the same company
     location: str | None = None
     website: str | None = None
     evidence_quote: str = Field(max_length=300)   # verbatim span containing the contact
@@ -114,16 +116,22 @@ class ExtractedLead(BaseModel):            # what the LLM returns (per page)
 class ExtractionResult(BaseModel):
     leads: list[ExtractedLead] = Field(default_factory=list, max_length=5)
 
+class Contact(BaseModel):                  # T-71: one verified-or-not contact of a lead
+    value: str                             # an email, or a phone in E.164 when parseable
+    status: VerificationStatus
+
 class Lead(BaseModel):
     id: str; run_id: str; user_id: str
     company_name: str
     partner_type: PartnerType | None
     location: str | None
     website: HttpUrl | None
-    email: str | None
-    email_status: VerificationStatus
-    phone: str | None                      # E.164 when parseable
+    email: str | None                      # the best email (T-71): first verified, else the best
+    email_status: VerificationStatus       #   status; always emails[0] when emails is not empty
+    phone: str | None                      # E.164 when parseable; the best phone, as for email
     phone_status: VerificationStatus
+    emails: list[Contact] = []             # T-71: every email of the lead, best first, each verified
+    phones: list[Contact] = []             #   on its own (the primary is the first entry)
     source_url: HttpUrl
     evidence_quote: str
     created_at: AwareDatetime
@@ -476,7 +484,8 @@ The reasons for this design are in ADR-007. In short: a lead must be tied to one
    - If the national-number digits do not appear in the page's digit stream, the status is `not_in_source`.
    - Otherwise the status is `verified`, and the number is stored as E.164.
 4. **Dedupe within a run** by `(normalised company_name, email or phone)`. The lead with the higher verification status is kept.
-5. Rejected leads are **kept** in `state.leads`, marked as such, for audit and eval. Only eligible leads are offered to Chase.
+5. **Several contacts per lead (T-71).** The extractor returns a main `email` / `phone` and up to 5 `other_emails` / `other_phones` for the same company. Every one is verified on its own (steps 2 and 3), duplicates are dropped (emails case-insensitive, phones by E.164), and the lead stores them as `emails` / `phones`, best status first (verified > mx_failed > not_in_source > invalid_format > unchecked; the extractor's order breaks ties). `email` / `phone` and their statuses are the first entry of each list, so a verified second address becomes the primary when the first is not in the source, and `outreach_eligible` and everything downstream (drafts, the allowlist, dedupe, the UI table) still read one contact: outreach uses the best eligible one. **Stored leads from before T-71** have no lists: loading one fills `emails` / `phones` from its `email` / `phone` (a `Lead` validator), so nothing needs a migration job.
+6. Rejected leads are **kept** in `state.leads`, marked as such, for audit and eval. Only eligible leads are offered to Chase.
 
 **As built (T-16, `verify/contacts.py`).**
 - An email must appear as a whole address: `xsales@a.com` or `sales@a.com.au` do not verify `sales@a.com`. A reserved domain such as `.test` is `invalid_format`. A candidate without an email or phone gets status `unchecked`.
@@ -678,7 +687,7 @@ Gradio's analytics and version check to `api.gradio.app` are off (`GRADIO_ANALYT
 
 | Collection | Key fields | Indexes / TTL |
 |---|---|---|
-| `leads` | `Lead` | `{user_id, run_id}`, `{user_id, email}` |
+| `leads` | `Lead` (with `emails` / `phones`, T-71; a document without them is read as one contact each) | `{user_id, run_id}`, `{user_id, email}` (the primary email) |
 | `outreach` | `OutreachDraft` | `{user_id, recipient_key, created_at}` (dedupe; `recipient_key` is the recipient trimmed and lower-cased), `{user_id, status}` |
 | `runs` | `RunRecord` | `{run_id}` unique, `{user_id, started_at}` |
 | `pages` | `{run_id, url, text, contact_text, fetched_at}` | TTL on `fetched_at` = `DATA_TTL_DAYS` |

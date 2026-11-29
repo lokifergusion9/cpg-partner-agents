@@ -14,6 +14,7 @@ from pydantic import (
     HttpUrl,
     PlainSerializer,
     computed_field,
+    model_validator,
 )
 
 # An http(s) URL that dumps as a plain string, also in python mode. LangGraph's checkpoint
@@ -119,6 +120,8 @@ class ExtractedLead(BaseModel):  # what the LLM returns (per page)
     partner_type: PartnerType | None = None
     email: str | None = None
     phone: str | None = None
+    other_emails: list[str] = Field(default_factory=list, max_length=5)  # T-71: further addresses
+    other_phones: list[str] = Field(default_factory=list, max_length=5)  # of the same company
     location: str | None = None
     website: str | None = None
     evidence_quote: str = Field(max_length=300)  # verbatim span containing the contact
@@ -126,6 +129,11 @@ class ExtractedLead(BaseModel):  # what the LLM returns (per page)
 
 class ExtractionResult(BaseModel):
     leads: list[ExtractedLead] = Field(default_factory=list, max_length=5)
+
+
+class Contact(BaseModel):  # T-71: one contact of a lead, verified on its own
+    value: str  # an email, or a phone in E.164 when parseable
+    status: VerificationStatus
 
 
 class Lead(BaseModel):
@@ -140,9 +148,24 @@ class Lead(BaseModel):
     email_status: VerificationStatus
     phone: str | None  # E.164 when parseable
     phone_status: VerificationStatus
+    emails: list[Contact] = []  # every email, best first; emails[0] is ``email`` (T-71)
+    phones: list[Contact] = []  # every phone, best first; phones[0] is ``phone``
     source_url: Url
     evidence_quote: str
     created_at: AwareDatetime
+
+    @model_validator(mode="before")
+    @classmethod
+    def _contacts_of_a_stored_lead(cls, data: Any) -> Any:
+        """A lead stored before T-71 has no lists: its one email and phone become the lists."""
+        if isinstance(data, dict):
+            data = dict(data)
+            for field, status in (("email", "email_status"), ("phone", "phone_status")):
+                if data.get(f"{field}s") is None and data.get(field):
+                    data[f"{field}s"] = [
+                        {"value": data[field], "status": data.get(status) or "unchecked"}
+                    ]
+        return data
 
     @computed_field  # type: ignore[prop-decorator]
     @property

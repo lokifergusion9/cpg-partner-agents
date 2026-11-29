@@ -488,3 +488,100 @@ def test_no_candidates_gives_no_leads() -> None:
         verify_candidates({}, InMemoryRepository(), run_id="r", user_id="u", settings=settings())
     )
     assert (result.leads, result.errors) == ([], [])
+
+
+# --- several contacts per lead (T-71) -----------------------------------------------
+
+TWO_ADDRESSES = "Sales: sales@acme.example. Buyers: buyers@acme.example. Tel (415) 555-0100"
+
+
+def test_every_contact_of_a_lead_is_verified_on_its_own() -> None:
+    page = TWO_ADDRESSES + " or (415) 555-0111"
+    lead = only(
+        verify(
+            page,
+            candidate(
+                email="sales@acme.example",
+                other_emails=["buyers@acme.example", "invented@acme.example"],
+                phone="(415) 555-0100",
+                other_phones=["(415) 555-0111", "(415) 555-0199"],
+            ),
+        )
+    )
+    assert [(c.value, c.status) for c in lead.emails] == [
+        ("sales@acme.example", "verified"),
+        ("buyers@acme.example", "verified"),
+        ("invented@acme.example", "not_in_source"),
+    ]
+    assert [(c.value, c.status) for c in lead.phones] == [
+        ("+14155550100", "verified"),
+        ("+14155550111", "verified"),
+        ("+14155550199", "not_in_source"),
+    ]
+    assert (lead.email, lead.email_status) == ("sales@acme.example", "verified")
+
+
+def test_a_verified_second_address_becomes_the_primary_when_the_first_is_not_in_the_source() -> (
+    None
+):
+    """Outreach uses the best eligible contact: the hallucinated main address does not block it."""
+    lead = only(
+        verify(
+            TWO_ADDRESSES,
+            candidate(email="invented@acme.example", other_emails=["buyers@acme.example"]),
+        )
+    )
+    assert (lead.email, lead.email_status) == ("buyers@acme.example", "verified")
+    assert lead.outreach_eligible is True
+    assert [c.status for c in lead.emails] == ["verified", "not_in_source"]
+
+
+def test_a_lead_with_only_other_contacts_still_gets_a_primary() -> None:
+    lead = only(verify(TWO_ADDRESSES, candidate(other_emails=["buyers@acme.example"])))
+    assert lead.email == "buyers@acme.example" and lead.outreach_eligible
+
+
+def test_duplicate_contacts_are_listed_once() -> None:
+    lead = only(
+        verify(
+            TWO_ADDRESSES,
+            candidate(
+                email="Sales@Acme.example",
+                other_emails=["sales@acme.example", "SALES@ACME.EXAMPLE"],
+                phone="(415) 555-0100",
+                other_phones=["415-555-0100"],
+            ),
+        )
+    )
+    assert len(lead.emails) == 1 and len(lead.phones) == 1
+
+
+def test_a_lead_without_contacts_has_empty_lists() -> None:
+    lead = only(verify(TWO_ADDRESSES, candidate()))
+    assert lead.emails == [] and lead.phones == [] and lead.email is None
+
+
+def test_a_lead_stored_before_the_lists_existed_is_read_as_one_contact_each() -> None:
+    """Old documents (Mongo, a checkpoint) have no `emails` / `phones`."""
+    lead = only(
+        verify(TWO_ADDRESSES, candidate(email="sales@acme.example", phone="(415) 555-0100"))
+    )
+    stored = lead.model_dump(mode="json")
+    del stored["emails"], stored["phones"]
+    old = Lead.model_validate(stored)
+    assert [(c.value, c.status) for c in old.emails] == [("sales@acme.example", "verified")]
+    assert [(c.value, c.status) for c in old.phones] == [("+14155550100", "verified")]
+    assert old.outreach_eligible is True
+    del stored["email"], stored["phone"]
+    stored.update(email=None, phone=None, email_status="unchecked", phone_status="unchecked")
+    assert Lead.model_validate(stored).emails == []
+
+
+def test_the_new_shape_round_trips() -> None:
+    lead = only(
+        verify(
+            TWO_ADDRESSES,
+            candidate(email="sales@acme.example", other_emails=["buyers@acme.example"]),
+        )
+    )
+    assert Lead.model_validate_json(lead.model_dump_json()) == lead

@@ -98,6 +98,10 @@ def parse_query(
     )
 
 
+def _more(count: int) -> str:
+    return f" +{count - 1} more" if count > 1 else ""
+
+
 def format_leads(leads: Sequence[Lead]) -> str:
     """A plain-text table of leads, verified ones first."""
     if not leads:
@@ -107,8 +111,12 @@ def format_leads(leads: Sequence[Lead]) -> str:
     )
     rows = [("#", "Company", "Type", "Email", "Phone", "Source")]
     for number, lead in enumerate(ordered, start=1):
-        email = f"{lead.email} [{lead.email_status}]" if lead.email else "-"
-        phone = f"{lead.phone} [{lead.phone_status}]" if lead.phone else "-"
+        email = (
+            f"{lead.email} [{lead.email_status}]{_more(len(lead.emails))}" if lead.email else "-"
+        )
+        phone = (
+            f"{lead.phone} [{lead.phone_status}]{_more(len(lead.phones))}" if lead.phone else "-"
+        )
         source = str(lead.source_url)
         rows.append(
             (

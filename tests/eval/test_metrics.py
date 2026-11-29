@@ -363,3 +363,34 @@ def test_e2e_metrics_on_four_hand_checked_runs() -> None:
     assert metrics["verified_ratio"] == pytest.approx(12 / 16)
     assert metrics["tokens_per_run"] == {"extractor": 250.0}
     assert metrics["errors"] == 2
+
+
+def test_score_page_counts_every_verified_contact_of_a_lead() -> None:
+    """T-71: a page with two gold addresses can now yield both from one lead."""
+    from datetime import UTC, datetime
+
+    from eval.metrics import score_page
+    from eval.schemas import ExtractionRow
+
+    from partner_agents.schemas import Contact, Lead
+
+    lead = Lead(
+        id="l_1", run_id="r", user_id="u", company_name="Acme Foods", partner_type=None,
+        location=None, website=None, email="sales@acme.example", email_status="verified",
+        phone=None, phone_status="unchecked",
+        emails=[
+            Contact(value="sales@acme.example", status="verified"),
+            Contact(value="buyers@acme.example", status="verified"),
+            Contact(value="invented@acme.example", status="not_in_source"),
+        ],
+        source_url="https://acme.example/", evidence_quote="q",
+        created_at=datetime(2026, 11, 29, tzinfo=UTC),
+    )  # fmt: skip
+    row = ExtractionRow.model_construct(
+        id="e01", case="contact_page", company_name="Acme Foods", ambiguous=False,
+        emails=["sales@acme.example", "buyers@acme.example"], phones=[],
+    )  # fmt: skip
+    score = score_page(row, [lead], "sales@acme.example buyers@acme.example")
+    assert score.out_emails == {"sales@acme.example", "buyers@acme.example"}
+    assert score.proposed_emails == 3 and score.hallucinated_emails == 1
+    assert score.eligible_not_in_source == 0

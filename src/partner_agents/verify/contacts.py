@@ -19,6 +19,7 @@ from pydantic import HttpUrl, TypeAdapter, ValidationError
 
 from partner_agents.config import Settings
 from partner_agents.schemas import (
+    Contact,
     ExtractedLead,
     Lead,
     StageError,
@@ -315,27 +316,39 @@ async def _verify_one(
     created_at: datetime,
     lead_id: str,
 ) -> Lead | None:
-    email: str | None = None
-    email_status: VerificationStatus = "unchecked"
-    if item.email and item.email.strip():
+    emails: list[Contact] = []
+    seen_emails: set[str] = set()
+    for raw in [item.email, *item.other_emails]:
+        if not raw or not raw.strip():
+            continue
         email, email_status = (
-            verify_email(item.email, source)
-            if have_page
-            else (clean_email(item.email), "unchecked")
+            verify_email(raw, source) if have_page else (clean_email(raw), "unchecked")
         )
         if email_status == "verified" and settings.verify_mx:
             domain = email.rsplit("@", 1)[-1]
             if not await mx_lookup(domain):
                 email_status = "mx_failed"
-    phone: str | None = None
-    phone_status: VerificationStatus = "unchecked"
-    if item.phone and item.phone.strip():
+        if email.lower() not in seen_emails:
+            seen_emails.add(email.lower())
+            emails.append(Contact(value=email, status=email_status))
+    phones: list[Contact] = []
+    seen_phones: set[str] = set()
+    for raw in [item.phone, *item.other_phones]:
+        if not raw or not raw.strip():
+            continue
         if have_page:
             region = region_for(item.location or intent_location, settings.default_phone_region)
-            e164, phone_status = verify_phone(item.phone, region, digit_runs)
-            phone = e164 or item.phone.strip()
+            e164, phone_status = verify_phone(raw, region, digit_runs)
+            value = e164 or raw.strip()
         else:
-            phone = item.phone.strip()
+            value, phone_status = raw.strip(), "unchecked"
+        if value not in seen_phones:
+            seen_phones.add(value)
+            phones.append(Contact(value=value, status=phone_status))
+    # Best first, the extractor's order breaking ties (sorted is stable): the primary is the
+    # first verified contact, so outreach uses the best eligible one (HLD §6.8, T-71).
+    emails.sort(key=lambda c: -STATUS_RANK[c.status])
+    phones.sort(key=lambda c: -STATUS_RANK[c.status])
     try:
         source_url = _URL.validate_python(url)
     except ValidationError:
@@ -349,10 +362,12 @@ async def _verify_one(
         partner_type=item.partner_type,
         location=item.location,
         website=_website(item.website),
-        email=email,
-        email_status=email_status,
-        phone=phone,
-        phone_status=phone_status,
+        email=emails[0].value if emails else None,
+        email_status=emails[0].status if emails else "unchecked",
+        phone=phones[0].value if phones else None,
+        phone_status=phones[0].status if phones else "unchecked",
+        emails=emails,
+        phones=phones,
         source_url=source_url,
         evidence_quote=item.evidence_quote,
         created_at=created_at,
