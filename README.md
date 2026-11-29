@@ -10,6 +10,8 @@
 ![Tests](https://img.shields.io/badge/offline%20tests-1%2C600%2B-2ea44f)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
+**[▶ Watch the 3-minute demo](https://youtu.be/04sACBm7dv0)** (captions, no voice-over)
+
 <img src="docs/img/03-leads.png" alt="Lead table: every email carries a verification badge, and the company whose page shows no email has none" width="900">
 
 </div>
@@ -20,7 +22,7 @@ Small Consumer Packaged Goods (CPG) brands grow through retailers, distributors 
 
 It runs on free tiers and local models, uses public data only, and comes with an eval suite, so its quality is **measured, including the targets it missed**.
 
-> **No hosted demo.** Hugging Face now requires a paid plan for Docker Spaces, so the app runs locally ([two commands](#quick-start)) or from the Docker image. The screenshots below are from the real app with a real model, run against a set of fictional websites. <!-- VIDEO: put the demo video link here, for example: **[Watch the 3-minute demo](https://...)** -->
+> **No hosted demo.** Hugging Face now requires a paid plan for Docker Spaces, so the app runs locally ([two commands](#quick-start)) or from the Docker image. The screenshots below are from the real app with a real model, run against a set of fictional websites. So is the [demo video](https://youtu.be/04sACBm7dv0): the PRD §10 script in 3 minutes, with the model's wait times sped up and marked.
 
 ## Contents
 
