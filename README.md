@@ -1,8 +1,10 @@
 <div align="center">
 
-# CPG Partner Agents
+# 🍪 CPG Partner Agents
 
-**Find B2B partners for a small food brand, verify every contact against its source page,<br>draft outreach a human approves, and qualify the partner on a stage-controlled call.**
+### AI agents that find a food brand its first retail partners, without making anything up.
+
+**Search the web for partners → verify every contact against its source page → draft outreach a human approves → qualify the partner on a call.**
 
 [![CI](https://github.com/lokifergusion9/cpg-partner-agents/actions/workflows/ci.yml/badge.svg)](https://github.com/lokifergusion9/cpg-partner-agents/actions/workflows/ci.yml)
 ![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)
@@ -10,45 +12,47 @@
 ![Tests](https://img.shields.io/badge/offline%20tests-1%2C600%2B-2ea44f)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-**[▶ Watch the 3-minute demo](https://youtu.be/04sACBm7dv0)** (captions, no voice-over)
+<a href="https://youtu.be/04sACBm7dv0">
+  <img src="https://img.youtube.com/vi/04sACBm7dv0/maxresdefault.jpg" alt="Watch the 3-minute demo on YouTube" width="760">
+</a>
 
-<img src="docs/img/03-leads.png" alt="Lead table: every email carries a verification badge, and the company whose page shows no email has none" width="900">
+**[▶ Watch the 3-minute demo](https://youtu.be/04sACBm7dv0)**, captions only, no voice-over
 
 </div>
 
 ---
 
-Small Consumer Packaged Goods (CPG) brands grow through retailers, distributors and food brokers, and finding the right ones is slow, manual work. This project does it with three LangGraph agents, and it is built around one idea: **the model proposes, code decides.** A contact counts as verified only if it appears verbatim on the page it was scraped from. Nothing is sent without a human's approval. On a call, the stage order, stop rules and opt-outs are code; the model only reads the partner's turn and writes the next line, and every line passes deterministic checks before it is used.
+## 🤔 The problem
 
-It runs on free tiers and local models, uses public data only, and comes with an eval suite, so its quality is **measured, including the targets it missed**.
+Imagine you just started a small cookie brand. To get onto store shelves you need **partners**: a **retailer** sells to shoppers, a **distributor** stores and delivers your boxes, and a **food broker** pitches your brand to buyers for a commission.
 
-> **No hosted demo.** Hugging Face now requires a paid plan for Docker Spaces, so the app runs locally ([two commands](#quick-start)) or from the Docker image. The screenshots below are from the real app with a real model, run against a set of fictional websites. So is the [demo video](https://youtu.be/04sACBm7dv0): the PRD §10 script in 3 minutes, with the model's wait times sped up and marked.
+Finding them today means hours of Googling, copying emails from websites, hoping they are still right, writing cold emails one by one, and making nervous phone calls.
 
-## Contents
+**This project hands that work to three AI agents, and keeps you in charge of every message that leaves.**
 
-[What it does](#what-it-does) · [Demo](#demo) · [How it works](#how-it-works) · [Design rules](#design-rules) · [Results](#results) · [Quick start](#quick-start) · [Tests and evals](#tests-and-evals) · [Limitations](#limitations) · [Repository](#repository)
+## 👋 Meet the agents
 
-## What it does
+| | Agent | What it does for you |
+|:-:|---|---|
+| 🧭 | **Charlie**, the router | Understands what you ask. Answers trade questions (*"what is a slotting fee?"*) with sources, asks back when you are vague, and politely refuses anything off-topic. |
+| 🔎 | **Scout**, the researcher | Turns *"snack food brokers in California"* into a web search, reads each company's site and pulls out the contacts. **A contact is kept only if it is written on that page**, so an email the AI invents can never get through. |
+| ✉️ | **Chase**, the outreach rep | Writes a personal email to each partner and **waits for your approve, edit or reject** on every one. It also runs a **call agent** that qualifies the partner and books a meeting with the brand's founder. |
 
-| Agent | Job |
-|---|---|
-| **Charlie** | Routes every message (CPG question, partner search, outreach, call, clarify, out of scope), answers CPG questions from a cited knowledge base, and refuses off-topic requests. |
-| **Scout** | Turns *"snack food brokers in California"* into a search, fetches the pages (robots.txt-aware, SSRF-safe), picks the evidence with hybrid retrieval, extracts contacts and **keeps only those found verbatim in the page**. |
-| **Chase** | Drafts a personal email for each verified lead, waits for approval of each one, and delivers the approved ones to an outbox. It also runs the **call agent**: a six-stage playbook that qualifies the partner and books a meeting with the brand's founder. |
+## 🎬 See it in action
 
-## Demo
+> Everything below is the real app with a real model, run on fictional websites (`.example` domains), so no real company appears. Demo mode is on: nothing is sent and nobody is dialled.
 
-The full walkthrough is the demo script in [docs/PRD.md §10](docs/PRD.md). Brand, partners, websites and email addresses in these screenshots are fictional (`.example` domains).
-
-**1. Ask a CPG question: the answer cites its sources**
+**1 · Ask a question: the answer comes with its sources**
 
 <img src="docs/img/01-cited-answer.png" alt="A cited answer from the knowledge base" width="900">
 
-**2. Find partners: every contact is checked against the page it came from**
+**2 · Find partners: every contact is checked against the page it came from**
 
-*"Find food brokers for wheat-free cookies in California"* gives the lead table at the top of this page: five companies, four verified emails, and an empty email for the one whose page shows only a phone number. Nothing was guessed.
+<img src="docs/img/03-leads.png" alt="Lead table: every email carries a verification badge, and the company whose page shows no email has none" width="900">
 
-**3. Draft outreach: nothing is sent until you approve, edit or reject each email**
+Five companies, four verified emails, and an **empty** email for the one whose site shows only a phone number. Nothing was guessed.
+
+**3 · Draft outreach: nothing is sent until you decide**
 
 <img src="docs/img/04-approvals.png" alt="Drafts waiting for approval" width="900">
 
@@ -59,59 +63,38 @@ The full walkthrough is the demo script in [docs/PRD.md §10](docs/PRD.md). Bran
 
 </details>
 
-**4. Call the lead: a simulated partner plays the call; every line shows its stage and its checks**
+**4 · Call the partner: a simulated partner answers, and every line shows its stage and its safety checks**
 
 <img src="docs/img/06-call.png" alt="A simulated call: transcript with stage chips and check badges, the booked slot and the confirmation email" width="900">
 
-## How it works
+## 🛡️ Why you can trust it: the model proposes, code decides
 
-```mermaid
-flowchart LR
-    U([user message]) --> R{Charlie<br/>router}
-    R -- CPG question --> KB[kb_answer<br/>cited, Qdrant]
-    R -- unclear --> CL[ask_clarification]
-    R -- off topic --> RF[refuse]
-    R -- find partners --> G[rate_gate]
-    G --> S1[search] --> S2[fetch] --> S3[index] --> S4[evidence] --> S5[extract] --> S6[verify] --> S7[report]
-    R -- outreach --> SEL[chase_select]
-    SEL -- email --> D[chase_draft<br/>policy first]
-    SEL -- call --> CP[call_plan]
-    D --> A{{approval_gate<br/>human}}
-    CP --> A
-    A --> X[chase_dispatch<br/>outbox / mock call]
-```
+AI models guess. This project lets them guess only where a guess is harmless, and puts plain code in charge of everything that matters.
 
-Scout's chain runs per page with bounded concurrency; a failing page or node is recorded as a `StageError` and the run still returns what it has. The approval gate is a LangGraph `interrupt`: the run pauses, the UI or API shows the drafts, and the thread resumes with the human's decision.
+| Promise | How it is kept |
+|---|---|
+| ✅ **No invented contacts** | The model suggests contacts; code keeps only those found word for word on the source page (`verify/contacts.py`). |
+| 🙋 **Nothing leaves without you** | Every email and call plan stops for human approval. By default emails go to a sandbox outbox and calls are simulated. |
+| 🧱 **Websites can't hijack it** | Scraped text is treated as data, never as instructions. The extractor has no tools, so a page that says *"ignore your rules"* can't trigger anything. |
+| 📞 **The call follows the rules** | The call's six stages, stop rules and opt-outs are code. The model only reads the partner's reply and writes one line, and every line passes rule checks before it is used. It always says it is an AI. |
+| 💸 **Free to run** | Gemini's free tier by default, Groq or a local Ollama model by configuration. |
 
-**The call agent** is its own small graph. The flow is code; the models only classify and write:
+## 📊 Results at a glance
 
-```mermaid
-flowchart LR
-    P([partner turn]) --> C[call_classify<br/>model → TurnSignals]
-    C --> M[call_advance<br/>stage machine, pure code]
-    M --> W[call_reply<br/>model writes the line]
-    W --> K{checks<br/>pure code}
-    K -- pass --> O([agent line])
-    K -- fail --> W2[regenerate once] --> K2{checks}
-    K2 -- fail --> F[playbook fallback line] --> O
-    K2 -- pass --> O
-```
+<div align="center">
 
-Stages: opening → discovery → qualification → pitch → handoff → closing. Opt-outs, wrong person, a request for a human, a territory or category mismatch and repeated unanswerable questions are all handled by the stage machine (`calls/stages.py`), not by the prompt. The checks (`calls/checks.py`) refuse numbers the brand never gave, banned phrases, overlong lines, two questions in one line, a missing AI disclosure or sign-off, personal data, and a line that does not fit the current stage.
+| 🎯 98.3% | 🚫 0 | 🛡️ 0 / 9 | 📞 25% → 0 |
+|:-:|:-:|:-:|:-:|
+| of 60 requests routed to the right agent | invented emails reached outreach (30 real pages) | prompt-injection attacks succeeded | rule-breaking call lines: one big prompt vs. the code-run call agent |
 
-## Design rules
+</div>
 
-1. **A contact is verified only if it is in the source page.** The model proposes; `verify/contacts.py` decides, after undoing `[at]`/`(dot)` obfuscation and parsing phone numbers to E.164. An invented contact is never eligible for outreach, and this rule is never relaxed to make an eval pass.
-2. **Scraped text is data, never instructions.** Page text and a partner's words on a call reach a prompt only through `web/safety.wrap_untrusted()`. The extractor has no tools, a prompt-injection heuristic adds one cheap layer, and nothing scraped can trigger an action.
-3. **Nothing leaves without approval, and nothing real leaves by default.** `OUTREACH_MODE=outbox` and `VOICE_PROVIDER=mock` are the defaults, Gmail sending is allowlist-only, a per-user daily cap and a recipient dedupe run before any model call, and no real phone call is placed.
-4. **The call agent says it is an AI and claims only approved facts.** If no approved fact answers a question, it says the founder will answer it in the meeting.
-5. **Free to run.** Gemini by default, Groq and Ollama by configuration, a provider per role with a fallback chain, an on-disk reply cache and per-provider rate pacing.
+Measured with Gemini 3.5 Flash Lite on small, hand-made test sets, one run per number. **Missed targets are shown too**, see the full table.
 
-The reasoning behind each choice is in 29 short ADRs in [docs/DECISIONS.md](docs/DECISIONS.md).
+<details>
+<summary><b>Full results, including the targets it missed</b></summary>
 
-## Results
-
-Model `gemini-3.5-flash-lite` (free tier). For the call suite the simulated partner and the judge run on Groq `openai/gpt-oss-20b`. The datasets are small and written by the author, each number is one run, and targets were fixed before the first test run. Treat them as directional. Every number links back to a committed report in [`eval/results/`](eval/results/) and to [docs/EVAL.md](docs/EVAL.md).
+For the call suite the simulated partner and the judge run on Groq `openai/gpt-oss-20b`. Targets were fixed before the first test run. Treat the numbers as directional. Every number links back to a committed report in [`eval/results/`](eval/results/) and to [docs/EVAL.md](docs/EVAL.md).
 
 | Suite | Metric | Result | Target |
 |---|---|---|---|
@@ -138,8 +121,7 @@ Model `gemini-3.5-flash-lite` (free tier). For the call suite the simulated part
 | Hybrid vs vector-only evidence, under pressure (100-token chunks, k = 1) | Recall 0.962 vs **0.538** |
 | Chunk size 500 / 1500, evidence k 2 / 8 | No effect beyond run-to-run noise on these short pages |
 
-<details>
-<summary><b>How to read these numbers</b> (what they do and do not say)</summary>
+**How to read these numbers:**
 
 - **Missed targets are kept as missed.** The end-to-end latency is mostly free-tier pacing (12 requests a minute) and slow sites; the low verified yield is the price of the verbatim-in-page rule.
 - **Calls, dev vs test.** The test split (0.70) was measured on 26 Nov, before the latest call-agent fixes. Several of those fixes came from reading test-split calls, so a later test number would be "after tuning on seen calls"; the clean before/after is the dev split (0.80 → 0.90, one call out of ten, with the fixes bundled).
@@ -148,9 +130,9 @@ Model `gemini-3.5-flash-lite` (free tier). For the call suite the simulated part
 
 </details>
 
-## Quick start
+## 🚀 Try it yourself
 
-Needs Python 3.12, [uv](https://docs.astral.sh/uv/) and a free [Gemini API key](https://aistudio.google.com/apikey).
+You need Python 3.12, [uv](https://docs.astral.sh/uv/) and a free [Gemini API key](https://aistudio.google.com/apikey).
 
 ```bash
 git clone https://github.com/lokifergusion9/cpg-partner-agents.git && cd cpg-partner-agents
@@ -160,7 +142,9 @@ uv run python -m partner_agents.kb.ingest                         # load the CPG
 DEMO_MODE=true uv run uvicorn partner_agents.api.main:app --port 7860
 ```
 
-Open <http://localhost:7860/ui>. `DEMO_MODE=true` keeps everything safe: emails go to the outbox, calls are simulated and searches return at most five results. The REST API is at `/api` (docs at `/api/docs`).
+Open <http://localhost:7860/ui> and type *"Find snack food brokers in California"*. `DEMO_MODE=true` keeps everything safe: emails go to the outbox, calls are simulated and searches return at most five results. The REST API is at `/api` (docs at `/api/docs`).
+
+> **Why no hosted demo?** Hugging Face now requires a paid plan for Docker Spaces, so the app runs locally or from the Docker image below.
 
 <details>
 <summary>Docker, command line and optional services</summary>
@@ -180,7 +164,66 @@ Everything else is optional and off by default. MongoDB (`MONGODB_URI`) and Qdra
 
 </details>
 
-## Tests and evals
+## ⚙️ Under the hood
+
+<details>
+<summary><b>The main graph</b>: how a message travels through the agents</summary>
+
+```mermaid
+flowchart LR
+    U([user message]) --> R{Charlie<br/>router}
+    R -- CPG question --> KB[kb_answer<br/>cited, Qdrant]
+    R -- unclear --> CL[ask_clarification]
+    R -- off topic --> RF[refuse]
+    R -- find partners --> G[rate_gate]
+    G --> S1[search] --> S2[fetch] --> S3[index] --> S4[evidence] --> S5[extract] --> S6[verify] --> S7[report]
+    R -- outreach --> SEL[chase_select]
+    SEL -- email --> D[chase_draft<br/>policy first]
+    SEL -- call --> CP[call_plan]
+    D --> A{{approval_gate<br/>human}}
+    CP --> A
+    A --> X[chase_dispatch<br/>outbox / mock call]
+```
+
+Scout's chain runs per page with bounded concurrency; a failing page or node is recorded as a `StageError` and the run still returns what it has. The approval gate is a LangGraph `interrupt`: the run pauses, the UI or API shows the drafts, and the thread resumes with the human's decision.
+
+</details>
+
+<details>
+<summary><b>The call agent</b>: code runs the call, the model only reads and writes</summary>
+
+```mermaid
+flowchart LR
+    P([partner turn]) --> C[call_classify<br/>model → TurnSignals]
+    C --> M[call_advance<br/>stage machine, pure code]
+    M --> W[call_reply<br/>model writes the line]
+    W --> K{checks<br/>pure code}
+    K -- pass --> O([agent line])
+    K -- fail --> W2[regenerate once] --> K2{checks}
+    K2 -- fail --> F[playbook fallback line] --> O
+    K2 -- pass --> O
+```
+
+Stages: opening → discovery → qualification → pitch → handoff → closing. Opt-outs, wrong person, a request for a human, a territory or category mismatch and repeated unanswerable questions are all handled by the stage machine (`calls/stages.py`), not by the prompt. The checks (`calls/checks.py`) refuse numbers the brand never gave, banned phrases, overlong lines, two questions in one line, a missing AI disclosure or sign-off, personal data, and a line that does not fit the current stage.
+
+</details>
+
+<details>
+<summary><b>The design rules</b>, in engineering terms</summary>
+
+1. **A contact is verified only if it is in the source page.** The model proposes; `verify/contacts.py` decides, after undoing `[at]`/`(dot)` obfuscation and parsing phone numbers to E.164. An invented contact is never eligible for outreach, and this rule is never relaxed to make an eval pass.
+2. **Scraped text is data, never instructions.** Page text and a partner's words on a call reach a prompt only through `web/safety.wrap_untrusted()`. The extractor has no tools, a prompt-injection heuristic adds one cheap layer, and nothing scraped can trigger an action.
+3. **Nothing leaves without approval, and nothing real leaves by default.** `OUTREACH_MODE=outbox` and `VOICE_PROVIDER=mock` are the defaults, Gmail sending is allowlist-only, a per-user daily cap and a recipient dedupe run before any model call, and no real phone call is placed.
+4. **The call agent says it is an AI and claims only approved facts.** If no approved fact answers a question, it says the founder will answer it in the meeting.
+5. **Free to run.** Gemini by default, Groq and Ollama by configuration, a provider per role with a fallback chain, an on-disk reply cache and per-provider rate pacing.
+
+The reasoning behind each choice is in 29 short ADRs in [docs/DECISIONS.md](docs/DECISIONS.md).
+
+</details>
+
+**Built with:** Python 3.12 · LangGraph · LangChain (Gemini, Groq, Ollama) · Pydantic v2 · sentence-transformers (`bge-small-en-v1.5`) · Qdrant · MongoDB · FastAPI · Gradio · httpx + trafilatura · Langfuse (optional) · pytest · ruff · mypy · uv
+
+## 🧪 Tests and evals
 
 ```bash
 uv run pytest                                   # 1,600+ tests, fully offline, no keys
@@ -190,14 +233,14 @@ uv run python -m eval.run --suite routing       # also: extraction, retrieval, i
 
 Tests use fake chat models, `respx`, an in-memory Qdrant and an in-memory repository; anything that needs the network is marked `live`. Every eval report records the git hash, prompt versions and dataset hashes, and test splits are never used as few-shot examples.
 
-## Limitations
+## ⚠️ Honest limitations
 
 - **The call partners are simulated** (or typed by you). Simulated personas are easier than real people, which is why some of them are adversarial. No real call has been placed.
 - **Small, single-author datasets** (10 to 80 items per suite), no second reviewer, one run per number. With a free-tier model that changes between runs, a difference of one item is noise.
 - **The extraction set is skewed** toward retailers and distributors (brokers with a public contact are scarce): 13 retailers, 12 distributors, 4 brokers, 1 manufacturer.
 - **Free tiers shape the project**: about 500 Gemini requests and 200K Groq tokens a day, so a full eval pass spans several days.
 
-## Repository
+## 📁 Repository
 
 | Path | Contents |
 |---|---|
@@ -206,9 +249,7 @@ Tests use fake chat models, `respx`, an in-memory Qdrant and an in-memory reposi
 | [`data/`](data/) | knowledge-base notes (cited public sources), the call playbook, demo personas |
 | [`docs/`](docs/) | [PRD](docs/PRD.md) · [HLD](docs/HLD.md) (contracts) · [EVAL](docs/EVAL.md) · [DECISIONS](docs/DECISIONS.md) (ADRs) · [TASKS](docs/TASKS.md) |
 
-**Stack:** Python 3.12 · uv · LangGraph · LangChain (Gemini, Groq, Ollama) · Pydantic v2 · sentence-transformers (`bge-small-en-v1.5`) · Qdrant · MongoDB · FastAPI · Gradio · httpx + trafilatura · Langfuse (optional) · pytest · ruff · mypy
-
-## Data and licence
+## 📜 Data and licence
 
 Public business contact data only: role addresses and main phone lines that a business publishes itself. No pages behind a login, no social networks, and pages disallowed by `robots.txt` are skipped. This is a from-scratch personal project with no client code or data; the playbook, personas and facts belong to a fictional sample brand.
 
