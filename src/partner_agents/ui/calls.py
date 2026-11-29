@@ -16,6 +16,7 @@ from partner_agents.calls.speech import Audio, speak, transcribe
 from partner_agents.graph.build import Context
 from partner_agents.graph.call import CallNotActive, run_call_turn
 from partner_agents.graph.followup import FollowupAction, FollowupRefused, decide_followup
+from partner_agents.llm import DAILY_LIMIT_MESSAGE, daily_limit_reached
 from partner_agents.prompts.caller import format_slot
 from partner_agents.schemas import CallRecord, CallTurn, Lead
 
@@ -195,6 +196,8 @@ async def simulate_selected(
         return await view_call(ctx, user_id, None)
     if not persona_id:
         return await view_call(ctx, user_id, call_id, "Pick a persona first.")
+    if daily_limit_reached(ctx.deps.settings):
+        return await view_call(ctx, user_id, call_id, DAILY_LIMIT_MESSAGE)
     deps = ctx.deps.calls
     if ctx.call_graph is None or deps is None or deps.simulator is None:
         return await view_call(ctx, user_id, call_id, NOT_CONFIGURED)
@@ -244,6 +247,8 @@ async def voice_turn(
         return VoiceView(await view_call(ctx, user_id, call_id, VOICE_OFF))
     if not call_id:
         return VoiceView(await view_call(ctx, user_id, None))
+    if daily_limit_reached(ctx.deps.settings):
+        return VoiceView(await view_call(ctx, user_id, call_id, DAILY_LIMIT_MESSAGE))
     deps = ctx.deps.calls
     if ctx.call_graph is None or deps is None:
         return VoiceView(await view_call(ctx, user_id, call_id, NOT_CONFIGURED))
@@ -305,6 +310,8 @@ async def play_turn(
         partner_text = partner_text.strip()[:1000]
         if not partner_text:
             return await view_call(ctx, user_id, call_id)
+    if daily_limit_reached(ctx.deps.settings):
+        return await view_call(ctx, user_id, call_id, DAILY_LIMIT_MESSAGE)
     notice = ""
     async with ctx.lock(f"call:{call_id}"):
         try:

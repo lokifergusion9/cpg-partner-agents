@@ -7,7 +7,7 @@ import respx
 from qdrant_client import AsyncQdrantClient
 
 from partner_agents.graph.build import build_graph, run_turn
-from partner_agents.retrieval.embeddings import SentenceTransformerEmbedder
+from partner_agents.retrieval.embeddings import BgeEmbedder
 from partner_agents.retrieval.store import VectorStore
 from partner_agents.schemas import DiscoveryIntent, SearchHit
 from partner_agents.storage.repo import InMemoryRepository
@@ -43,19 +43,19 @@ class CountingProvider:
 
 
 class CountingModel:
-    """A stand-in sentence-transformer that counts the texts it really encodes."""
+    """A stand-in embedding model that counts the texts it really encodes."""
 
     def __init__(self) -> None:
         self.encoded = 0
 
-    def encode(self, texts: list[str], **_: Any) -> list[list[float]]:
+    def embed(self, texts: list[str], **_: Any) -> list[list[float]]:
         self.encoded += len(texts)
         return [[float(len(text) % 7 + 1)] * 8 for text in texts]
 
 
-def make_embedder() -> tuple[SentenceTransformerEmbedder, CountingModel]:
+def make_embedder() -> tuple[BgeEmbedder, CountingModel]:
     model = CountingModel()
-    return SentenceTransformerEmbedder("stub", dimension=8, model_factory=lambda _: model), model
+    return BgeEmbedder("stub", dimension=8, model_factory=lambda _: model), model
 
 
 # --- the counter --------------------------------------------------------------------

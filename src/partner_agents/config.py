@@ -14,6 +14,7 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 LLMProvider = Literal["gemini", "groq", "ollama", "fake"]
 SearchProviderName = Literal["tavily", "ddg"]
+EmbeddingProvider = Literal["local", "cloudflare"]
 # DEMO_MODE: the most results one search may ask for (HLD §13).
 DEMO_MAX_RESULTS = 5
 
@@ -135,11 +136,23 @@ class Settings(BaseSettings):
     llm_cache_dir: Path | None = None
     llm_max_concurrency: int = Field(4, ge=1)
     llm_rpm_limit: int = Field(0, ge=0)  # model calls per minute; 0 = no pacing
+    # Model calls per UTC day for this process, every provider together; 0 = no budget. The
+    # public demo sets it so that visitors cannot spend the whole free quota (HLD §14).
+    llm_daily_limit: int = Field(0, ge=0)
     llm_timeout_s: float = Field(60, gt=0)
     ollama_timeout_s: float = Field(60, gt=0)
 
     # Embeddings
     embedding_model: str = "BAAI/bge-small-en-v1.5"
+    # ONNX Runtime's memory grows with the batch: the 512 MB demo host uses 1 (ADR-030).
+    embedding_batch_size: int = Field(32, ge=1)
+    embedding_threads: int | None = Field(None, ge=1)  # None: ONNX Runtime's own choice
+    # "cloudflare" runs the same model on Workers AI (ADR-031): the 512 MB demo host has no
+    # room for it in the process. "local" (fastembed) is the default and what the evals used.
+    embedding_provider: EmbeddingProvider = "local"
+    cloudflare_account_id: str | None = None
+    cloudflare_api_token: SecretStr | None = None
+    embedding_timeout_s: float = Field(30, gt=0)
 
     # Search
     search_provider: SearchProviderName = "tavily"
@@ -242,6 +255,9 @@ class Settings(BaseSettings):
         "langfuse_host",
         "search_fallback",
         "piper_voice",
+        "embedding_threads",
+        "cloudflare_account_id",
+        "cloudflare_api_token",
         mode="before",
     )
     @classmethod

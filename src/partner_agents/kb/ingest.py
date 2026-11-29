@@ -19,7 +19,7 @@ from pydantic import BaseModel, HttpUrl, TypeAdapter, ValidationError
 from partner_agents.config import Settings, get_settings
 from partner_agents.observability import configure_logging
 from partner_agents.retrieval.chunking import TokenCounter, chunk_text
-from partner_agents.retrieval.embeddings import SentenceTransformerEmbedder
+from partner_agents.retrieval.embeddings import embedder_from
 from partner_agents.retrieval.store import KnowledgeStore, make_client
 
 logger = logging.getLogger(__name__)
@@ -150,7 +150,7 @@ async def ingest(
 async def run(directory: Path, settings: Settings) -> IngestReport:
     docs = load_notes(directory)
     client = make_client(settings)
-    store = KnowledgeStore(client, SentenceTransformerEmbedder(settings.embedding_model))
+    store = KnowledgeStore(client, embedder_from(settings))
     try:
         return await ingest(
             docs, store, max_tokens=KB_CHUNK_TOKENS, overlap_tokens=KB_CHUNK_OVERLAP

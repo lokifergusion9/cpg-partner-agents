@@ -25,6 +25,7 @@ from partner_agents.graph.build import (
 )
 from partner_agents.graph.call import CallDeps, CallGraph, CallNotActive, run_call_turn
 from partner_agents.graph.followup import FollowupAction, FollowupRefused, decide_followup
+from partner_agents.llm import DAILY_LIMIT_MESSAGE, daily_limit_reached
 from partner_agents.schemas import (
     ApprovalDecision,
     BrandProfile,
@@ -123,8 +124,15 @@ async def _thread_state(ctx: Context, thread_id: str, user_id: str) -> Any:
     return snapshot
 
 
+def _check_daily_limit(ctx: Context) -> None:
+    """The public demo's model budget (``LLM_DAILY_LIMIT``, HLD §14) is spent for today."""
+    if daily_limit_reached(ctx.deps.settings):
+        raise ApiError(429, "daily_limit", DAILY_LIMIT_MESSAGE)
+
+
 @router.post("/chat")
 async def chat(body: ChatRequest, request: Request, ctx: Ctx) -> ChatResponse:
+    _check_daily_limit(ctx)
     thread_id = body.thread_id or f"t_{uuid.uuid4().hex[:12]}"
     async with ctx.lock(thread_id):
         snapshot = await _thread_state(ctx, thread_id, body.user_id)
@@ -247,6 +255,7 @@ def _turn_response(record: CallRecord) -> CallTurnResponse:
 
 async def _call_turn(ctx: Context, user_id: str, call_id: str, text: str | None) -> CallRecord:
     graph, deps = _call_deps(ctx)
+    _check_daily_limit(ctx)
     async with ctx.lock(f"call:{call_id}"):
         try:
             record, _ = await run_call_turn(
@@ -287,6 +296,7 @@ async def simulate(call_id: CallId, body: SimulateBody, user_id: UserId, ctx: Ct
         persona = load_persona(body.persona_id)
     except PersonaError as exc:
         raise ApiError(404, "persona_not_found", "No such persona.") from exc
+    _check_daily_limit(ctx)
     async with ctx.lock(f"call:{call_id}"):
         try:
             return await simulate_call(

@@ -10,15 +10,18 @@
 3. retries once, with the validation error appended, when the reply does not match.
 
 Token usage and the provider that really answered are recorded per role
-(``track_usage`` / ``track_providers``).
+(``track_usage`` / ``track_providers``). With ``LLM_DAILY_LIMIT`` set, every call counts against
+a per-process daily budget (``DailyLimitReached``, HLD §14).
 """
 
 import asyncio
 import logging
+import threading
 from collections.abc import AsyncIterator, Callable, Iterator, Sequence
 from contextlib import asynccontextmanager, contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 from weakref import WeakKeyDictionary
@@ -243,6 +246,63 @@ class _Pacer:
 
 _pacers: WeakKeyDictionary[asyncio.AbstractEventLoop, dict[str, _Pacer]] = WeakKeyDictionary()
 
+# --- daily budget (LLM_DAILY_LIMIT, HLD §14) -----------------------------------------
+
+DAILY_LIMIT_MESSAGE = (
+    "The free demo has used today's model budget; it resets at midnight UTC. Watch the demo "
+    "video, or run the app on your own machine with a free Gemini key (see the README)."
+)
+
+
+class DailyLimitReached(Exception):
+    """``LLM_DAILY_LIMIT`` model calls were made today. Not fallback-worthy: it covers every
+    provider."""
+
+    def __init__(self) -> None:
+        super().__init__(DAILY_LIMIT_MESSAGE)
+
+
+def _utc_today() -> date:
+    return datetime.now(UTC).date()
+
+
+class _DailyCounter:
+    """Model calls made by this process on the current UTC day. A restart starts at zero."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()  # one process, possibly several event loops
+        self.day: date | None = None
+        self.count = 0
+
+    def _roll(self) -> None:
+        today = _utc_today()
+        if self.day != today:
+            self.day, self.count = today, 0
+
+    def exhausted(self, limit: int) -> bool:
+        with self._lock:
+            self._roll()
+            return limit > 0 and self.count >= limit
+
+    def spend(self, limit: int) -> None:
+        with self._lock:
+            self._roll()
+            if limit > 0 and self.count >= limit:
+                raise DailyLimitReached
+            self.count += 1
+
+
+_daily = _DailyCounter()
+
+
+def daily_limit_reached(settings: Settings | None = None) -> bool:
+    """True once ``LLM_DAILY_LIMIT`` calls were made today (always False with no limit).
+
+    Entry points check this before a turn starts, so a visitor gets ``DAILY_LIMIT_MESSAGE``
+    instead of a half-run turn; ``llm_slot`` is the hard stop.
+    """
+    return _daily.exhausted((settings or get_settings()).llm_daily_limit)
+
 
 @asynccontextmanager
 async def llm_slot(settings: Settings | None = None, provider: str = "") -> AsyncIterator[None]:
@@ -251,9 +311,12 @@ async def llm_slot(settings: Settings | None = None, provider: str = "") -> Asyn
     With ``LLM_RPM_LIMIT`` set, each call (a retry counts as one) also waits its turn so that
     starts are spaced evenly, which keeps a free-tier requests-per-minute limit from answering 429.
     Each provider has its own pacer: a Gemini quota says nothing about Groq or a local Ollama.
+    With ``LLM_DAILY_LIMIT`` set, each call is counted, and a call over the limit raises
+    ``DailyLimitReached`` before it is made.
     """
     loop = asyncio.get_running_loop()
     active = settings or get_settings()
+    _daily.spend(active.llm_daily_limit)
     semaphore = _semaphores.get(loop)
     if semaphore is None:
         semaphore = _semaphores[loop] = asyncio.Semaphore(active.llm_max_concurrency)

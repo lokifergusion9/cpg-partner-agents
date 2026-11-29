@@ -23,6 +23,7 @@ from pydantic import ValidationError
 from partner_agents.demo import SAMPLE_BRAND
 from partner_agents.graph.build import Context, NothingToApprove, resume_turn, run_turn
 from partner_agents.graph.followup import FollowupAction
+from partner_agents.llm import DAILY_LIMIT_MESSAGE, daily_limit_reached
 from partner_agents.schemas import (
     ApprovalDecision,
     ApprovedFact,
@@ -177,6 +178,10 @@ async def send_message(
         if "approval_gate" in snapshot.next:
             waiting = snapshot.interrupts[0].value if snapshot.interrupts else None
             return ChatOutcome(thread_id, PENDING_NOTICE, snapshot.values.get("leads", []), waiting)
+        if daily_limit_reached(ctx.deps.settings):  # the public demo's budget (HLD §14)
+            return ChatOutcome(
+                thread_id, DAILY_LIMIT_MESSAGE, snapshot.values.get("leads", []), None
+            )
         result = await run_turn(
             ctx.graph,
             ctx.deps,

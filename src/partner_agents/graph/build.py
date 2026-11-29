@@ -47,7 +47,7 @@ from partner_agents.outreach.voice import MockVoiceCaller, VoiceCaller
 from partner_agents.prompts import charlie as charlie_prompts
 from partner_agents.prompts import chase as chase_prompts
 from partner_agents.prompts import scout as scout_prompts
-from partner_agents.retrieval.embeddings import SentenceTransformerEmbedder
+from partner_agents.retrieval.embeddings import embedder_from
 from partner_agents.retrieval.store import KnowledgeStore, VectorStore, make_client
 from partner_agents.schemas import ApprovalDecision, RouteDecision, RunRecord, StageError
 from partner_agents.storage.mongo import build_repository
@@ -131,7 +131,7 @@ def build_app_deps(settings: Settings) -> AppDeps:
     """Real dependencies from settings. One Qdrant client serves both collections, because
     the local on-disk store allows only one client per folder."""
     repo = build_repository(settings)  # MongoDB with MONGODB_URI, else in memory
-    embedder = SentenceTransformerEmbedder(settings.embedding_model)
+    embedder = embedder_from(settings)
     client = make_client(settings)
     scout = ScoutDeps(
         settings=settings,

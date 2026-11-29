@@ -439,7 +439,7 @@ The graph is compiled with a checkpointer (`InMemorySaver` in tests, MongoDB sav
   - Each chunk gets `has_contact_pattern` (email/phone regex, including obfuscated forms; `utils/contacts.py`).
   - The token counter is a parameter (`chunk_text(..., count=...)`): tiktoken in production (ADR-025), a fake in unit tests.
 - **Embeddings.**
-  - `BAAI/bge-small-en-v1.5` (384-d, cosine) through sentence-transformers, in batches of 32.
+  - `BAAI/bge-small-en-v1.5` (384-d, cosine) through fastembed (ONNX Runtime, no torch; ADR-030), L2-normalised by `BgeEmbedder`, in batches of `EMBEDDING_BATCH_SIZE` (32; 1 on the 512 MB demo host, where ONNX memory grows with the batch) on `EMBEDDING_THREADS` threads. `load_fastembed` opens the ONNX session itself with lean options (no prepacking, no arena). The vectors match the sentence-transformers ones it replaced (cosine 0.999999). The LRU cache holds packed doubles (`array('d')`). The model runs one call at a time (a lock: parallel ONNX runs each hold their own working memory). With `EMBEDDING_PROVIDER=cloudflare` (the hosted demo, ADR-031) the same model runs on Cloudflare Workers AI instead (`CloudflareModel`: `pooling: cls`, ≤ 100 texts per request, `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_API_TOKEN`); cache, prefix and normalisation are the same.
   - Queries use the BGE query instruction prefix.
   - There is an in-process LRU cache keyed by `sha256(text)`.
 - **Store.** Qdrant collection `web_chunks` (§8.2). Points are upserted with a payload that includes `run_id` and `url`.
@@ -821,12 +821,14 @@ Every node is wrapped by a decorator (`observability.timed_node`) that records `
 
 ## 14. Deployment
 
-- **Hugging Face Space, Docker SDK** (planned; v1 ships without a hosted demo, see the ADR-010 addendum). A single container running uvicorn on port 7860, with one worker. Gradio is mounted on FastAPI at `/ui`, and `/` redirects to `/ui`.
-- **Image.** `python:3.12-slim` + uv. The embedding model is downloaded at **build** time, so cold starts do not download it. The tiktoken encoding is pre-cached as well.
-- **Secrets.** Provider keys, `QDRANT_*`, `MONGODB_URI`, `LANGFUSE_*` and `APP_API_KEY` live in the Space settings. `DEMO_MODE=true` on the public Space.
+- **Render free web service** (`render.yaml`, ADR-010 addendum 2; the Hugging Face Space plan was dropped when Docker Spaces became paid). A single container running uvicorn on `$PORT` (7860 elsewhere), with one worker and `--proxy-headers` behind Render's HTTPS proxy. Gradio is mounted on FastAPI at `/ui`, and `/` redirects to `/ui`. The free plan has 512 MB and sleeps after 15 idle minutes (about a minute to wake).
+- **Image.** `python:3.12-slim` + uv, no torch (ADR-030). The fastembed model is downloaded at **build** time (`FASTEMBED_CACHE_PATH`), so cold starts do not download it. The tiktoken encoding is pre-cached as well. `MALLOC_ARENA_MAX=2` limits glibc fragmentation.
+- **Memory budget (512 MB, measured in the image under `docker run --memory 512m`).** About 250 MB after start-up (Gradio 56 MB, qdrant-client with onnxruntime 67 MB, FastAPI, LangGraph and the LangChain clients); the local model's first use adds ~160 MB, and a live discovery ~70 MB more that is not given back, so with the model in the process the second discovery was OOM-killed. The demo therefore embeds on Cloudflare Workers AI (`EMBEDDING_PROVIDER=cloudflare`, ADR-031) and fetches 2 pages at a time (`FETCH_CONCURRENCY=2`). The stores are external (Qdrant Cloud, Atlas), so no local index is held in memory.
+- **Model budget.** `LLM_DAILY_LIMIT` counts every model call of the process per UTC day, all providers together (`llm._DailyCounter`, checked in `llm_slot`). The entry points (`POST /api/chat`, the call routes, the Chat and Call tabs) check it first and answer with `DAILY_LIMIT_MESSAGE` (the API: 429 `daily_limit`) instead of starting a turn; a call that crosses it mid-turn raises `DailyLimitReached`, which is never fallback-worthy. The count is per process: a restart resets it, and the provider's own daily limit still applies.
+- **Secrets.** Provider keys, `QDRANT_*`, `MONGODB_URI`, `LANGFUSE_*` and `APP_API_KEY` live in the host's environment settings (Render: `sync: false` in `render.yaml`). `DEMO_MODE=true` on the public host.
 - **The UI uses the same key as the API (security review, 27 Nov).** The Gradio app at `/ui` calls the same handlers as `/api` and takes `user_id` from the client, so before this fix a keyed, non-demo deployment was open through `/ui`. `api/main.ui_auth` now mounts Gradio with `auth=` when `APP_API_KEY` is set and `DEMO_MODE` is off: the password is compared to the key with `secrets.compare_digest`; Gradio then refuses `/ui/config` and the event queue without a login (tests in `tests/ui/test_app.py`). Any key holder can still type any `user_id`, exactly as on `/api`: the key is one shared operator key, not per-user accounts.
 - **External services.** Qdrant Cloud free cluster, MongoDB Atlas M0, Langfuse Cloud (free). Free tiers sleep or limit; the UI shows a warm-up note.
-- **CI.** GitHub Actions run ruff, mypy and pytest on every push. Deploy is a manual push to the Space remote after CI is green.
+- **CI.** GitHub Actions run ruff, mypy and pytest on every push. Render builds the image from `main` on each push (auto-deploy), so a push is a deploy.
 
 ## 15. Performance budget (discovery, 10 results)
 

@@ -249,7 +249,7 @@ def test_main_loads_notes_and_prints_a_summary(
         def __init__(self, *_: Any, **__: Any) -> None:
             super().__init__()
 
-    monkeypatch.setattr(kb, "SentenceTransformerEmbedder", FakeEmbedder)
+    monkeypatch.setattr(kb, "embedder_from", FakeEmbedder)
     monkeypatch.setenv("QDRANT_LOCAL_PATH", str(tmp_path / "q"))
     assert kb.main(["--dir", str(tmp_path)]) == 0
     assert capsys.readouterr().out.startswith("Loaded 2 notes (2 chunks) into cpg_kb")

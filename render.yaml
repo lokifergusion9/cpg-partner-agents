@@ -1,0 +1,65 @@
+# Render Blueprint for the public demo (ADR-010 addendum 2, HLD §14, docs/DEPLOY.md).
+# One free web service built from the Dockerfile. Values marked `sync: false` are entered in the
+# Render dashboard and never committed.
+services:
+  - type: web
+    name: cpg-partner-agents
+    runtime: docker
+    plan: free
+    # Qdrant Cloud runs in AWS us-east-1: every retrieval crosses this link.
+    region: virginia
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      # --- safety: demo mode forces the outbox and the mock voice, caps searches at 5 results
+      - key: DEMO_MODE
+        value: "true"
+      # --- models: Gemini free tier; the simulated partner and any 429 go to Groq
+      - key: LLM_PROVIDER
+        value: gemini
+      - key: LLM_MODEL_ROUTER
+        value: gemini-3.5-flash-lite
+      - key: LLM_MODEL_EXTRACTOR
+        value: gemini-3.5-flash-lite
+      - key: LLM_MODEL_WRITER
+        value: gemini-3.5-flash-lite
+      - key: LLM_ROLES
+        value: simulator=groq:openai/gpt-oss-20b
+      - key: LLM_FALLBACKS
+        value: groq:openai/gpt-oss-20b
+      - key: LLM_RPM_LIMIT
+        value: "12"
+      - key: LLM_MAX_CONCURRENCY
+        value: "2"
+      # Visitors cannot spend more than this many model calls a day (HLD §14).
+      - key: LLM_DAILY_LIMIT
+        value: "450"
+      # --- 512 MB: the same bge model runs on Cloudflare Workers AI, not in the process (ADR-031)
+      - key: EMBEDDING_PROVIDER
+        value: cloudflare
+      - key: EMBEDDING_BATCH_SIZE
+        value: "32"
+      - key: FETCH_CONCURRENCY
+        value: "2"
+      # --- search: Tavily, DuckDuckGo when it fails
+      - key: SEARCH_PROVIDER
+        value: tavily
+      - key: SEARCH_FALLBACK
+        value: ddg
+      # --- secrets (Render dashboard)
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: TAVILY_API_KEY
+        sync: false
+      - key: QDRANT_URL
+        sync: false
+      - key: QDRANT_API_KEY
+        sync: false
+      - key: MONGODB_URI
+        sync: false
+      - key: CLOUDFLARE_ACCOUNT_ID
+        sync: false
+      - key: CLOUDFLARE_API_TOKEN
+        sync: false

@@ -121,6 +121,7 @@ Short records of *why* the system is built this way. Each ADR doubles as an inte
   - Azure: needs credits or a card.
 - **Consequences:** One deploy and one URL. We accept cold starts on the free tier, a single-worker throughput limit (protected by rate limits), and external Qdrant/Mongo for persistence.
 - **Addendum (2026-11-29): no hosted demo for v1.** Hugging Face now requires a paid plan for Docker (and Gradio) Spaces on the free `cpu-basic` hardware, and the free container hosts that need no card offer 512 MB, while the app needs about 0.7-0.8 GB with the embedding model loaded (measured locally). Options weighed: HF PRO (paid), Google Cloud Run or Oracle Always Free (a card), a laptop and a tunnel (temporary). **Decision:** v1 ships without a hosted demo: the README carries screenshots from the real app on a fictional web, a demo video, and a two-command local start; the single-container design is unchanged, so a paid or card-backed host can be added later without code changes. MongoDB Atlas M0 and Qdrant Cloud are set up and used by local runs.
+- **Addendum 2 (2026-11-29): live demo on Render free.** ADR-030 removes torch, which brings the app under Render's free 512 MB. **Decision:** the same single container runs as one Render free web service (`render.yaml`), with MongoDB Atlas M0 and Qdrant Cloud as the stores, `DEMO_MODE=true`, and a daily model-request budget (`LLM_DAILY_LIMIT`, HLD §14) so that visitors cannot spend the whole free quota. Accepted: it sleeps after 15 idle minutes (about a minute to wake), and the budget is per process (a restart resets the count; the provider's own daily limit still applies).
 
 ## ADR-011: Token-based chunking at ~1000 tokens with 150 overlap
 - **Status:** Accepted · 2026-10-30
@@ -248,6 +249,29 @@ Short records of *why* the system is built this way. Each ADR doubles as an inte
   - A hand-written email regex: misses quoting, IDN and length rules.
   - `str` for `sender_email`: lets a typo through to the Gmail API at dispatch time.
 - **Consequences:** One small pure-Python dependency, plus `dnspython` and `idna` as its transitive dependencies.
+
+## ADR-031: The hosted demo embeds on Cloudflare Workers AI (same model)
+- **Status:** Accepted · 2026-11-29
+- **Context:** ADR-030 fits the image into 512 MB, but not the running app. Measured in the image under `docker run --memory 512m` with Atlas and Qdrant Cloud: 244 MB after start-up, 408 MB once the model has loaded (the ONNX session is ~160 MB inside the app), ~480 MB after one live discovery, and the second discovery is OOM-killed. Serialising the ONNX runs, batch 1, the arena and a compact cache each helped, but the model alone leaves too little room for page text and Python's heap, and the memory a discovery takes is not given back. Hugging Face's serverless inference is no longer free for free accounts (2025: no included credits).
+- **Decision:** `EMBEDDING_PROVIDER=cloudflare` sends the texts to **Cloudflare Workers AI**, which serves the same `BAAI/bge-small-en-v1.5` (384-d) with `pooling: cls`, the pooling the model was trained with and the one fastembed uses. `CloudflareModel` sits behind fastembed's `embed` interface, so `BgeEmbedder` keeps its cache, query prefix, normalisation and lock; one request per batch of up to 100 texts, `httpx` with a timeout and `utils/retry`. Only the demo host sets it; `local` stays the default for development, tests and every eval. No new dependency (`httpx` is already one).
+- **Free tier:** 10,000 neurons a day with no card; bge-small costs 1,841 neurons per million input tokens, so about 5 million tokens a day, against ~10-20 thousand per discovery. Over the allocation Workers AI answers 429, which the run records as an error.
+- **Alternatives:**
+  - A host with 1 GB or more (Google Cloud Run, Oracle, Azure): needs a card or a student verification.
+  - Hugging Face Inference Providers: paid for free accounts.
+  - Another embedding API (Jina, Voyage, Gemini): a different model, so the knowledge base and every retrieval number would need re-running.
+  - A smaller or quantised local model: changes the vectors and saves too little.
+- **Consequences:** The demo sends page chunks and queries to Cloudflare (public web text; the redaction of contacts in logs is unchanged; the README says so). Retrieval on the demo depends on a second network service. The Cloudflare vectors must agree with the local ones for the knowledge base in Qdrant Cloud (ingested locally) to be searchable: checked when the account exists, recorded below.
+
+## ADR-030: fastembed (ONNX Runtime) instead of sentence-transformers for the embeddings
+- **Status:** Accepted · 2026-11-29
+- **Context:** The free container hosts that need no card (Render free) give 512 MB. With sentence-transformers the app needs about 0.7-0.8 GB, most of it torch (ADR-010 addendum), so there is no free live demo. The model itself (`BAAI/bge-small-en-v1.5`, ADR-003) is small; the framework around it is not.
+- **Decision:** Run the same model through `fastembed`, which uses ONNX Runtime and no torch. `sentence-transformers` (and with it torch) is removed from the dependencies. The embedder keeps its interface, its LRU cache and the BGE query prefix, and still L2-normalises. New settings: `EMBEDDING_BATCH_SIZE` (default 32) and `EMBEDDING_THREADS` (default: ONNX's choice); the hosted demo uses batch 1 and one thread, because ONNX Runtime's memory grows with the batch (measured on Windows: 23 KB notes at batch 32 → 613 MB process, batch 8 → 331 MB, batch 2 → 246 MB; in the Linux image on 512-token texts, batch 4 → 373 MB peak, batch 1 → 283 MB, at the same speed on one thread). `load_fastembed` keeps fastembed's download, tokenizer, pooling and normalisation but opens the ONNX session itself with lean options (no prepacked weight copy, no memory arena or pattern cache, basic graph optimisation): about 50 MB less, same vectors (cosine 0.9999998 against fastembed's default session; a `live` test pins it, since this uses fastembed internals pinned by `uv.lock`). The embedding cache stores packed doubles (`array('d')`), about 12 MB when full instead of ~50 MB of float lists.
+- **Evidence that nothing else changes:** on the 23 KB notes and a query, fastembed and sentence-transformers give cosine **0.999999** per vector (minimum and mean), also on texts far over the 512-token limit (both truncate the same way), and the same top note for the query. So the retrieval, extraction and kb results in EVAL §8 stand without a re-run; Qdrant collections built with the old embedder stay valid.
+- **Alternatives:**
+  - Keep sentence-transformers with CPU torch: about 0.7-0.8 GB, no free host.
+  - An embedding API (Gemini): spends the same free quota the agents need, adds a network failure point, and changes the vectors, so every retrieval number would need a re-run (ADR-003).
+  - A smaller model (all-MiniLM-L6-v2): saves little, changes the vectors.
+- **Consequences:** No torch in the image (smaller, faster builds, faster CI). The model is downloaded once into `FASTEMBED_CACHE_PATH` (baked into the Docker image). The fastembed model id must stay the one sentence-transformers used; a test pins it.
 
 ## ADR-029: Langfuse for tracing, as an optional extra
 - **Status:** Accepted · 2026-11-19 (T-33)

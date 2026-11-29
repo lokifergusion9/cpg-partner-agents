@@ -26,7 +26,7 @@ from partner_agents.graph.state import AgentState
 from partner_agents.llm import get_chat_model, track_providers, track_usage
 from partner_agents.observability import configure_logging, run_context
 from partner_agents.outreach.email import authorize
-from partner_agents.retrieval.embeddings import SentenceTransformerEmbedder
+from partner_agents.retrieval.embeddings import embedder_from
 from partner_agents.retrieval.store import VectorStore, make_client
 from partner_agents.schemas import (
     DiscoveryIntent,
@@ -142,7 +142,7 @@ def format_timings(timings: dict[str, int]) -> str:
 
 def build_deps(settings: Settings) -> ScoutDeps:
     repo = InMemoryRepository()
-    embedder = SentenceTransformerEmbedder(settings.embedding_model)
+    embedder = embedder_from(settings)
     return ScoutDeps(
         settings=settings,
         repo=repo,

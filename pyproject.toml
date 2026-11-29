@@ -20,7 +20,6 @@ dependencies = [
     "trafilatura>=2.3.1",
     "tiktoken>=0.14.0",
     "qdrant-client>=1.20.0",
-    "sentence-transformers>=6.2.0",
     "langgraph>=1.2.19",
     "phonenumbers>=9.0.42",
     "google-auth-oauthlib>=1.5.0",
@@ -30,7 +29,8 @@ dependencies = [
     "gradio>=6.31.0",
     "pymongo>=4.19.0",
     "langgraph-checkpoint-mongodb>=0.5.1",
-    "numpy>=2.0",  # already installed through sentence-transformers and gradio; now imported directly
+    "numpy>=2.0",  # already installed through fastembed and gradio; now imported directly
+    "fastembed>=0.7",  # bge-small on ONNX Runtime, no torch (ADR-030)
 ]
 
 [project.optional-dependencies]
@@ -92,6 +92,11 @@ plugins = ["pydantic.mypy"]
 # lxml ships no type information (ADR-015: one override per untyped library, with a reason).
 [[tool.mypy.overrides]]
 module = ["lxml", "lxml.*"]
+ignore_missing_imports = true
+
+# onnxruntime ships no type information; only embeddings.load_fastembed uses it (ADR-030).
+[[tool.mypy.overrides]]
+module = ["onnxruntime", "onnxruntime.*"]
 ignore_missing_imports = true
 
 # The optional speech (ADR-021) and tracing (ADR-029) extras are not installed in the default

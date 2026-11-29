@@ -76,7 +76,7 @@ from partner_agents.graph.state import AgentState
 from partner_agents.kb.ingest import KB_CHUNK_OVERLAP, KB_CHUNK_TOKENS, ingest, load_notes
 from partner_agents.llm import get_chat_model, track_providers, track_usage
 from partner_agents.retrieval.chunking import TokenCounter, chunk_text
-from partner_agents.retrieval.embeddings import Embedder, SentenceTransformerEmbedder
+from partner_agents.retrieval.embeddings import Embedder, embedder_from
 from partner_agents.retrieval.evidence import MAX_CONTACT_CHUNKS, build_query, select_evidence
 from partner_agents.retrieval.store import KnowledgeStore, VectorStore
 from partner_agents.schemas import DiscoveryIntent, Lead, RouteDecision, SearchHit
@@ -770,9 +770,7 @@ def build_env(
     return Env(
         settings=settings,
         model=lambda role: get_chat_model(role, settings=settings),
-        embedder=HashingEmbedder()
-        if fake
-        else SentenceTransformerEmbedder(settings.embedding_model),
+        embedder=HashingEmbedder() if fake else embedder_from(settings),
         split=split,
         count_tokens=words if fake else None,
         live=not fake,
