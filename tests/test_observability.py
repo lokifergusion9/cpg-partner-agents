@@ -166,6 +166,19 @@ def test_failing_node_returns_a_stage_error(fake_clock: list[float]) -> None:
     assert obs.current_node() is None
 
 
+class _ProviderError(Exception):
+    def __init__(self, text: str, status_code: int | None = None) -> None:
+        super().__init__(text)
+        self.status_code = status_code
+
+
+def test_a_provider_error_reaches_the_api_as_a_class_and_a_status_only() -> None:
+    """T-70: a provider's text can carry a URL with a key or quota details."""
+    leak = "429 for https://example.invalid/v1/models?key=AIzaSECRET (quota project 1234)"
+    assert obs.public_error_text(_ProviderError(leak, 429)) == "_ProviderError (HTTP 429)"
+    assert obs.public_error_text(_ProviderError(leak)) == "_ProviderError"
+
+
 def test_failing_node_keeps_going_when_it_returns_nothing_else(fake_clock: list[float]) -> None:
     fake_clock.extend([0.0, 0.001])
 

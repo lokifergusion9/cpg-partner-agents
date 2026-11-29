@@ -22,7 +22,7 @@ from langgraph.graph.state import CompiledStateGraph
 from partner_agents.config import Settings
 from partner_agents.graph.state import AgentState
 from partner_agents.llm import StructuredOutputError, invoke_structured
-from partner_agents.observability import NodeUpdate, redact_contacts, timed_node
+from partner_agents.observability import NodeUpdate, public_error_text, timed_node
 from partner_agents.prompts.scout import PROMPT_VERSION, build_extraction_messages
 from partner_agents.retrieval.chunking import TokenCounter, chunk_text
 from partner_agents.retrieval.evidence import select_evidence
@@ -95,7 +95,7 @@ async def extract_candidates(
             return StageError(
                 stage="scout_extract",
                 code="model_error",
-                message=f"{type(exc).__name__}: {redact_contacts(str(exc))[:200]}",
+                message=public_error_text(exc),
                 url=url,
             )
         return result.leads

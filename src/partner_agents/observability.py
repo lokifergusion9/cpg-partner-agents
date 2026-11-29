@@ -72,8 +72,22 @@ def stage_timer(stage: str, timings: MutableMapping[str, int]) -> Iterator[None]
 NodeUpdate = dict[str, Any]
 
 
+def public_error_text(exc: BaseException) -> str:
+    """The exception class and an HTTP status if it has one, never its text.
+
+    A provider or driver message can carry a URL with a key, a host name or quota details. A
+    ``StageError`` message reaches the API and the Runs tab, so only this is put in it (T-70).
+    """
+    status = getattr(exc, "status_code", None) or getattr(
+        getattr(exc, "response", None), "status_code", None
+    )
+    suffix = f" (HTTP {status})" if isinstance(status, int) else ""
+    return f"{type(exc).__name__}{suffix}"
+
+
 def _stage_error(stage: str, exc: Exception) -> StageError:
     # The message goes into graph state and the API, so contact values are removed here too.
+    # (Model calls never get here: their nodes catch the error and use public_error_text.)
     return StageError(stage=stage, code=type(exc).__name__, message=redact_contacts(str(exc)))
 
 

@@ -19,7 +19,7 @@ from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
 from partner_agents.config import DEMO_MAX_RESULTS, Settings
 from partner_agents.graph.state import AgentState
 from partner_agents.llm import StructuredOutputError, invoke_structured
-from partner_agents.observability import NodeUpdate, redact_contacts, timed_node
+from partner_agents.observability import NodeUpdate, public_error_text, timed_node
 from partner_agents.prompts.charlie import (
     PROMPT_VERSION,
     build_kb_messages,
@@ -149,7 +149,7 @@ def make_charlie_route(model: BaseChatModel, settings: Settings) -> Node:
             error = StageError(
                 stage="charlie_route",
                 code="model_error",
-                message=f"{type(exc).__name__}: {redact_contacts(str(exc))[:200]}",
+                message=public_error_text(exc),
             )
         else:
             route = apply_route_rules(
@@ -242,7 +242,7 @@ def make_kb_answer(store: KnowledgeStore, model: BaseChatModel, settings: Settin
                 StageError(
                     stage="kb_answer",
                     code="model_error",
-                    message=f"{type(exc).__name__}: {redact_contacts(str(exc))[:200]}",
+                    message=public_error_text(exc),
                 )
             )
         return {"messages": [AIMessage(content=reply)], "errors": errors}

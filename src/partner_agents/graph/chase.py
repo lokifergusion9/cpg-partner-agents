@@ -28,7 +28,7 @@ from partner_agents.config import Settings
 from partner_agents.graph.charlie import last_user_text
 from partner_agents.graph.state import AgentState
 from partner_agents.llm import StructuredOutputError, invoke_structured
-from partner_agents.observability import NodeUpdate, redact_contacts, timed_node
+from partner_agents.observability import NodeUpdate, public_error_text, timed_node
 from partner_agents.outreach.policy import TokenBucket, check_lead, enforce_body
 from partner_agents.prompts.chase import (
     PROMPT_VERSION,
@@ -152,7 +152,7 @@ def _error(stage: str, exc: Exception) -> StageError:
     return StageError(
         stage=stage,
         code="model_error",
-        message=f"{type(exc).__name__}: {redact_contacts(str(exc))[:200]}",
+        message=public_error_text(exc),
     )
 
 
