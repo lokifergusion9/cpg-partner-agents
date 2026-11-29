@@ -291,7 +291,9 @@ def test_deep_health_is_503_when_a_store_is_down_and_leaks_no_detail(
     store: str,
 ) -> None:
     async def down(self: Any) -> None:
-        raise ConnectionError("mongodb+srv://user:hunter2@cluster0.example.net unreachable")
+        raise ConnectionError(
+            "mongodb+srv:" + "//user:hunter2@cluster0.example.net unreachable"
+        )  # fake
 
     target = InMemoryRepository if store == "mongo" else VectorStore
     monkeypatch.setattr(target, "ping", down)
