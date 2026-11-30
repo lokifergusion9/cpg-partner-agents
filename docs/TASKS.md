@@ -1,5 +1,7 @@
 # TASKS: CPG Partner Agents
 
+> **Next session: start at the section `### RESUME HERE` (search for it, just before M10).** It lists what is ticked, what is left for each open task and who has to do it.
+
 **How to use this file**
 - Take the **first unchecked task whose Deps are all checked**. Do one task per commit (`T-xx: summary`).
 - A task is done only when its **Done when** is met and shown (test name, command output, or a Progress log note for manual checks).
@@ -337,35 +339,40 @@ Added 2026-11-29. The story these tasks build: **measured, gated, deployable**. 
 
 **Not worth doing for these roles (decided 29 Nov):** real voice calls (consent and legal risk, little extra signal), more agents or features (depth beats breadth), a second hosted copy, and Hindi personas (T-63 stays a stretch). T-51 (SSE progress) and T-52 (semantic cache) stay in M10: do them only if the latency or the daily budget becomes the visible problem.
 
-### Plan for 30 Nov 2026 (written 29 Nov, after the push of `2e5769b`)
+### RESUME HERE (written 30 Nov 2026 evening, for the next session: start from this block)
 
-State: 13 commits pushed and deployed (CI green, `/api/health?deep=1` ok on Render). T-65 is ticked. T-66 to T-71 are built and tested offline but not ticked; T-72 is not started; T-73 has its code. Both free quotas were spent on 29 Nov: **Gemini resets at about 13:30 IST** (500 requests a day, shared with the live demo and its `LLM_DAILY_LIMIT`); Groq is a rolling 200K tokens a day. Do the quota-free steps first, then the Gemini steps in the order below, one suite at a time. Check a quota with one tiny call before a long run: a rate-limited run fails for the wrong reason and has to be discarded (29 Nov: the gate, the test split and the cost-measuring run all were).
+**State.** Everything below is pushed to `origin/main` and deployed on Render (`/api/health?deep=1` ok, live chat gives a cited answer). 1,752 offline tests pass, ruff and mypy clean. `bash scripts/prepush.sh` checks before a push (read-only).
 
-**Morning, no quota (about 1 h)**
-1. [ ] Rotate the Atlas password (Atlas, then `MONGODB_URI` in Render). Check the Atlas database user has no admin role and the Cloudflare token is the Workers AI template only (T-70). Then tick T-70 and update its Progress row.
-2. [ ] Check the live site (T-43/T-69): `/ui`, one cited answer, one simulated call; the agent's last line must not ask a question. Needs Gemini, so after 13:30 if the quota is still out.
-3. [ ] Add the GitHub repository secret `GROQ_API_KEY` (T-66).
-4. [ ] Create the UptimeRobot monitor on `/api/health`, every 5 minutes. After an idle hour open the live URL and note how long it took (T-69). Then tick T-69.
-5. [ ] Label 5 transcripts blind, about 2 h of your time (T-73): get a fresh sheet from the Gemini run in step 3 below with `--label-sheet`, then `uv run python -m eval.label_calls`. Do this while quota-bound runs wait.
+**Ticked (done, with evidence in the Progress log):** T-65, T-67, T-71.
 
-**After 13:30 IST, Gemini, in this order (about 330 requests, inside the 500 a day)**
+**Built and tested but NOT ticked, and exactly what is left for each:**
 
-| # | Task | Command | About | Record |
-|---|---|---|---|---|
-| 1 | T-71 recall | `uv run python -m eval.run --suite extraction --no-cache` | 60 requests | EVAL §8 email recall vs 0.737 (precision must stay 1.000, eligible hallucination 0); tick T-71 if so, else write what happened |
-| 2 | T-67 live | on a local app with `MONGODB_URI` set: `cli brand load data/brands/ember_and_oak.toml --user acme`, a discovery in the UI, then one simulated call | 40 to 90 requests | Progress log row with the query, leads, call outcome; tick T-67 |
-| 3 | T-73 sheet | `uv run python -m eval.run --suite calls --split dev --no-cache --label-sheet eval/datasets/call_labels_sheet2.jsonl --roles simulator=groq:openai/gpt-oss-20b,judge=groq:openai/gpt-oss-20b` | about 250 requests | the 5 labels in the morning list; compare the judge afterwards |
+| Task | Left to do | Who | Needs |
+|---|---|---|---|
+| **T-66** eval gate | Add the repo secret `GROQ_API_KEY`; push a throwaway branch that breaks the router prompt (the "operator override" described in T-66's status above does it), open a PR, the `Eval gate` check must **fail**; open a clean PR, it must **pass**; delete both branches; then tick. Live run on Groq already passed 7/7 and the floors are calibrated. | you (secret, push), then me | GitHub secret |
+| **T-68** customer guide | Someone who has not seen the repo follows `docs/CUSTOMER_GUIDE.md` section 2 to a working local demo (and you tell me what broke); fix the guide; tick. | you or a friend | 20 minutes |
+| **T-69** runbook | Create the UptimeRobot monitor on `https://cpg-partner-agents.onrender.com/api/health` (every 5 min); after an idle hour open the live URL and note how long it took (a minute asleep, seconds if the monitor works); put the time in the Progress log; tick. | you | UptimeRobot account |
+| **T-70** security review | Rotate the Atlas password (Atlas, then `MONGODB_URI` in Render, redeploy); confirm the Atlas database user is not an admin and the Cloudflare token is the Workers AI template only; tick. | you | Atlas, Render, Cloudflare dashboards |
+| **T-73** judge validation | Label the blind sheet: `uv run python -m eval.label_calls --sheet eval/datasets/call_labels_sheet2.jsonl --out eval/datasets/call_labels.jsonl` (ids L11 to L20; at least 5, all 10 is better; do not look at the judge's verdicts). Then re-run the calls suite on dev (Gemini caller, Groq simulator and judge), read `judge_quotable_rules` in the report (a rule is quotable with at least 15 labels and kappa >= 0.6), fill EVAL §8 and the README's judge note; tick. | you (labels, about 1 to 2 h), then me | Gemini + Groq quota for one dev run (about 140 + 50K tokens) |
 
-**Groq steps (any time Groq answers a tiny call; each is under 100K tokens)**
-4. [ ] T-66 calibration: `LLM_MODEL_*=openai/gpt-oss-20b LLM_RPM_LIMIT=20 uv run python -m eval.gate --provider groq`. If it fails with `call failed` lines in the log, stop: it is the quota. If it runs clean, set the floors in `eval/thresholds.toml` a little under what it measured, and commit.
-5. [ ] T-66 proof: push a throwaway branch that breaks the router prompt on purpose, open a PR, watch the `Eval gate` check fail; then a clean PR passes. Delete the branches. Tick T-66 (README already names the gate).
+**Not started:**
+- **T-72** model comparison (A6/A10): a day per provider. Router 60 + extractor 30 pages + caller 20 calls, Gemini one day, Groq the next (200K tokens a day). Add per-call latency p50/p95 to the three suites first. Plan is in its task text.
+- **T-65 clean test split** (not a separate task: its "Done when" asks for the test number): the 29 Nov test run (n=18) was degraded by quota errors and must not be quoted. Re-run `uv run python -m eval.run --suite calls --split test --no-cache --roles simulator=groq:openai/gpt-oss-20b,judge=groq:openai/gpt-oss-20b` on a fresh day (about 500 Gemini requests, so nothing else Gemini that day; Groq needs its tokens too). Record it in EVAL §8 as "after tuning on seen test calls".
 
-**Not tomorrow (a different day each)**
-- T-65 clean test split (about 500 requests; needs a Gemini day of its own and Groq tokens for the simulator and judge). Record it as "after tuning on seen test calls".
-- T-72 model comparison (2 to 3 days, one provider per day).
-- T-68's last clause: someone who has not seen the repo follows `docs/CUSTOMER_GUIDE.md` section 2 to a working demo; then tick T-68.
+**Do not forget:**
+- **Quota (what was used on 30 Nov):** Gemini about 260 of 500 (T-71 extraction 60, T-67 live 50, dev calls 140, small checks); it resets at about 13:30 IST. Groq: three gate-sized runs plus a dev run; the daily request count is fresh (854 of 1000 left at 18:30) but the daily token count is not exposed. Before any long run, make one tiny call; a rate-limited run fails for the wrong reason (it happened three times on 29 Nov and once on 30 Nov) and has to be discarded.
+- **A model failure no longer shows the provider's error text** (T-70 fix: only the class and HTTP status), so to see why a call failed, run it once with the logs open or reproduce it in a script.
+- **Variance:** the same code gave dev call accuracy 0.90, 0.80 and 1.00 on three runs (EVAL §8, 30 Nov). Never write "accuracy improved" from one dev run of 10.
+- **README rule:** only numbers that are in `eval/results/`. The eval gate may be called "working" in the README only after the GitHub proof above. Tag `v1.0.0` only after T-66 and T-70 are done.
+- **Hooks and tooling on this machine:** the Bash tool's pre-commit hook runs the whole suite on every Bash call and can fail on a low-memory day (`MemoryError`, `can't start new thread`, a stack dump in the slow `test_every_suite_runs_offline_with_the_fake_provider`); the same tests pass on a rerun and when run alone. If it blocks, run `uv run pytest -q` yourself first, then commit and push through PowerShell. About 1 GB of RAM was free; C: has about 6 GB free (D: has 165 GB; the uv cache is already on D:).
+- **Git rule:** commit per task (`T-xx: summary`); push only when asked. Pushing to `main` auto-deploys Render.
 
-**End of day:** `bash scripts/prepush.sh`, commit per task (`T-xx: ...`), push only when you ask. Tag `v1.0.0` only after T-66 and T-71 have their live evidence; the README's results table must show only numbers from `eval/results/`.
+**Suggested order next session (about 1 working day):**
+1. You: rotate the Atlas password, add the `GROQ_API_KEY` secret, create the UptimeRobot monitor (30 minutes, no quota).
+2. You: label L11 to L20 (1 to 2 hours).
+3. Me (after 13:30 IST): T-73 re-run, then the T-66 branch proof with you, then fill EVAL §8 and the README judge note.
+4. Another day: T-65 clean test split; then T-72.
+5. Last: `v1.0.0` tag and README review.
 
 ## M10: Stretch (only after v1)
 
