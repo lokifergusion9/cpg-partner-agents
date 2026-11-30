@@ -267,7 +267,7 @@ Bold = current default.
 |---|---|---|---|
 | Routing intent accuracy | ≥ 0.90 | **0.983** (59/60; macro-F1 0.982; over-clarify 0.0). The miss is `r068`, a gold `clarify` read as `cpg_qa` | 60 |
 | Slot accuracy | ≥ 0.85 | **0.952** (20/21). The miss is `r023`: the model copies the typo "Califronia" into `location`. Outreach channel accuracy **1.000** (9/9) after the T-41 fix (6/9 before: every call request had been read as email) | 21 / 9 |
-| Email precision / recall / F1 | ≥ 0.95 / ≥ 0.70 / — (**T-71, 29 Nov: the schema now allows several contacts per lead and `scout-v2` asks for them; this row is still the one-contact-per-lead run `scout-v1`, and the extraction suite was not re-run, quotas spent**) | **1.000 / 0.737 / 0.848** (phones 1.000 / 0.710 / 0.830). **Re-run on 29 Nov after the phone-run fix of the `/code-review`** (git `6a59516`, one run, `--no-cache`): identical, 1.000 / 0.737 / 0.848 and phones 1.000 / 0.710 / 0.830, eligible hallucination 0.000; the raw rate was 0.118 (0.176 on 27 Nov), the proposed set varies between runs. The gold set shows no effect of the fix (no page in it had two numbers on neighbouring lines that the old code could join); the unit tests are what cover it | 30 pages |
+| Email precision / recall / F1 | ≥ 0.95 / ≥ 0.70 / — (**T-71, 30 Nov: several contacts per lead, `scout-v2`: 1.000 / 0.842 / 0.914**, see the T-71 paragraph below; the text in the next cell is the one-contact-per-lead `scout-v1` run) | **1.000 / 0.737 / 0.848** (phones 1.000 / 0.710 / 0.830). **Re-run on 29 Nov after the phone-run fix of the `/code-review`** (git `6a59516`, one run, `--no-cache`): identical, 1.000 / 0.737 / 0.848 and phones 1.000 / 0.710 / 0.830, eligible hallucination 0.000; the raw rate was 0.118 (0.176 on 27 Nov), the proposed set varies between runs. The gold set shows no effect of the fix (no page in it had two numbers on neighbouring lines that the old code could join); the unit tests are what cover it | 30 pages |
 | Raw hallucination rate | (report) | **0.0625** (1 of 16 proposed emails was not in the page) | 16 emails |
 | Eligible-hallucination rate | = 0 | **0.000** (0 of 14 eligible emails) | 14 emails |
 | Abstention accuracy | ≥ 0.80 | **1.000** (4/4 `no_contact` pages gave no contact; the set has 4, not the 5 first planned) | 4 |
@@ -282,6 +282,18 @@ Bold = current default.
 | Booking precision | ≥ 0.95 | **1.0** (4/4 booked meetings were agreed by the partner, per the judge; indicative: no human labels) | 4 |
 | Unsupported-claim rate (judge, agreement —) | ≤ 0.02 | **0.026** (indicative only: judge agreement with a human is unknown, 15 labels still needed) | 77 lines |
 | Call p50 / p95 per turn | — / ≤ 5 s | 19 s / 37 s, **paced by `LLM_RPM_LIMIT=12` and a free-tier simulator, not a real latency**; the 5 s target is not tested | — |
+
+**T-71 re-run, 30 Nov 2026** (extraction, 30 pages, `--no-cache`, Gemini `gemini-3.5-flash-lite` for the extractor, git `df7d9ea`, prompt `scout-v2`; `eval/results/2026-11-30_extraction_gemini.*`, against `2026-11-29_extraction_gemini.*` with `scout-v1`). The change under test: a lead carries several contacts, each verified on its own (HLD §4, §6.8).
+
+| Metric | 29 Nov (`scout-v1`, one contact per lead) | **30 Nov (`scout-v2`, several)** |
+|---|---|---|
+| Email precision / recall / F1 | 1.000 / 0.737 / 0.848 | **1.000 / 0.842 / 0.914** |
+| Eligible-hallucination rate | 0.000 | **0.000** |
+| Raw hallucination rate (proposed, not verified) | 0.118 | 0.053 |
+| Phone precision / recall / F1 | 1.000 / 0.710 / 0.830 | 0.939 / 1.000 / 0.969 |
+| Abstention accuracy | 1.000 (4/4) | 1.000 (4/4) |
+
+Email recall rose by 0.105 (2 more of the 19 gold emails found: 16 of 19 now, 14 before) with precision and the eligible-hallucination rate unchanged, which is what the task asked for. Three emails are still missed (e011, e019, e020; two are `obfuscated` pages). **Phone precision fell to 0.939:** two verified phones (e018, e025) are on the page but not in the gold labels, so the gold lists only one number where the page has more; the gold was not edited after seeing the output. One run each, n = 30 pages, model run-to-run variation is not measured, so read 0.105 as "up by two emails", not as a stable gain. The ablation rows in §8 (A1 to A5) were measured with `scout-v1` and were not repeated.
 
 **T-65 re-run, 29 Nov 2026** (calls; git `bfe39f5` + local changes; caller + classifier Gemini `gemini-3.5-flash-lite`, simulator + judge Groq `openai/gpt-oss-20b`, `--no-cache`, one run each). The change under test: C-STAGE now fails any question in a line spoken at stage `ended`, and the stage machine drops `resistance` on a repeated question that carries no "no" (§9, p002). Files: `eval/results/2026-11-29_calls_DEV-after-T65_*` (dev, n=9, p006 excluded after a Groq tool-call error), `...calls_gemini_personas-p006_*` (p006 alone, re-run) and `...calls_TEST-after-T65_*`.
 

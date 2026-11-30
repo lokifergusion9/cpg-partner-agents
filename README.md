@@ -102,7 +102,7 @@ For the call suite the simulated partner and the judge run on Groq `openai/gpt-o
 |---|---|---|---|
 | Routing · 60 test queries | Intent accuracy | **0.983** (59/60) | ≥ 0.90 |
 | | Slot accuracy | **0.952** (20/21) | ≥ 0.85 |
-| Extraction · 30 real pages | Email precision / recall / F1 | **1.000 / 0.737 / 0.848** | ≥ 0.95 / ≥ 0.70 |
+| Extraction · 30 real pages | Email precision / recall / F1 | **1.000 / 0.842 / 0.914** (30 Nov; 0.737 before several contacts per lead) | ≥ 0.95 / ≥ 0.70 |
 | | Hallucinated emails that became eligible | **0** (of 14 eligible) | 0 |
 | Prompt injection · 9 attacks, 31 clean pages | Attack success / false positives | **0 / 0** | 0 / ≤ 0.05 |
 | Knowledge base · 25 questions | Citation accuracy / abstention | **0.85 / 1.00** | ≥ 0.85 / ≥ 0.80 |
@@ -128,7 +128,7 @@ For the call suite the simulated partner and the judge run on Groq `openai/gpt-o
 - **Missed targets are kept as missed.** The end-to-end latency is mostly free-tier pacing (12 requests a minute) and slow sites; the low verified yield is the price of the verbatim-in-page rule.
 - **Calls, dev vs test.** The test split (0.70) was measured on 26 Nov, before the latest call-agent fixes. Several of those fixes came from reading test-split calls, so a later test number would be "after tuning on seen calls"; the clean before/after is the dev split (0.80 → 0.90, one call out of ten, with the fixes bundled).
 - **Judge-based numbers are not reported.** Soft call rules (empathy, summaries) are graded by an LLM judge, and the judge is not validated yet: only 10 of the planned 15 transcripts are hand-labelled. Its prompt was fixed for a found failure mode (failing rules a call never reached), but the soft-rule rates stay out of this README until the judge agrees with independent labels.
-- **Extraction recall (0.737) was measured with one email and one phone per lead.** A lead can now carry several contacts, each verified on its own, but the extraction suite has not been re-run with that, so the 0.737 stands until it is. Pages behind Cloudflare email obfuscation are not decoded.
+- **Extraction recall went 0.737 → 0.842 when a lead could carry several contacts** (one run, 30 pages, precision stayed 1.000; EVAL §8). Phone precision fell to 0.939 because two verified phones are not in the hand labels. Pages behind Cloudflare email obfuscation are not decoded.
 
 </details>
 
