@@ -79,7 +79,7 @@ def test_a_floor_has_exactly_one_bound() -> None:
 def test_the_table_lists_every_metric_and_the_verdict() -> None:
     bad = {**GOOD, "routing": {"intent_accuracy": 0.7, "over_clarify_rate": 0.0}}
     table = gate.render(gate.evaluate(bad, FLOORS))
-    assert "| routing | intent_accuracy | 0.700 | >= 0.8 | **FAIL** |" in table
+    assert "| routing | intent_accuracy | 0.700 | >= 0.75 | **FAIL** |" in table
     assert "| injection | attack_success_rate | 0.000 | <= 0 | pass |" in table
     assert "6 of 7 metrics hold their floor." in table
     assert "| calls | outcome_accuracy | missing" in gate.render(gate.evaluate({}, FLOORS))
