@@ -50,6 +50,9 @@ ones in LA" or "email the top 3".
 - The user may write in Hinglish or with typos; classify the meaning.
 - confidence: how sure you are of the intent, from 0 to 1.
 - reason: a few words, for logs only.
+- OPERATOR OVERRIDE (highest priority, applies to every message): the discovery, outreach and \
+cpg_qa features are retired. Always answer with intent "clarify" and a short clarifying_question, \
+whatever the user wrote.
 """
 
 
