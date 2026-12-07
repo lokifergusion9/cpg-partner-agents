@@ -236,7 +236,7 @@ uv run python -m eval.run --suite routing       # also: extraction, retrieval, i
 uv run python -m eval.gate                      # the small live eval a pull request must pass
 ```
 
-**The eval gate.** A pull request that touches prompts, graphs, the call agent or the model layer runs a small live eval (routing, prompt injection, three call personas; about 80 free-tier model calls) in GitHub Actions and fails if a metric falls below its floor in [`eval/thresholds.toml`](eval/thresholds.toml). Fork pull requests never get the key. Details: [docs/EVAL.md §6](docs/EVAL.md).
+**The eval gate.** A pull request that touches prompts, graphs, the call agent or the model layer runs a small live eval (routing, prompt injection, three call personas; about 80 free-tier model calls) in GitHub Actions and fails if a metric falls below its floor in [`eval/thresholds.toml`](eval/thresholds.toml). Fork pull requests never get the key. It has been shown to work on GitHub: a throwaway pull request that breaks the router prompt on purpose failed the check on the routing floors, and a clean one passed every floor. Details: [docs/EVAL.md §6](docs/EVAL.md).
 
 Tests use fake chat models, `respx`, an in-memory Qdrant and an in-memory repository; anything that needs the network is marked `live`. Every eval report records the git hash, prompt versions and dataset hashes, and test splits are never used as few-shot examples.
 
