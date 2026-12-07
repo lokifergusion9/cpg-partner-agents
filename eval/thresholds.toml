@@ -1,3 +1,4 @@
+# T-66 gate proof: a comment-only change, so the gate runs on an otherwise clean branch.
 # The eval gate's floors (T-66, docs/EVAL.md section 10). `python -m eval.gate` runs a small live
 # eval and fails when a metric is below its `min` or above its `max`. A floor is a tripwire for a
 # broken prompt, graph or model, not a target: it sits under the number the same small run gave
