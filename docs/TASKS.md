@@ -342,9 +342,11 @@ Added 2026-11-29. The story these tasks build: **measured, gated, deployable**. 
 
 **Not worth doing for these roles (decided 29 Nov):** real voice calls (consent and legal risk, little extra signal), more agents or features (depth beats breadth), a second hosted copy, and Hindi personas (T-63 stays a stretch). T-51 (SSE progress) and T-52 (semantic cache) stay in M10: do them only if the latency or the daily budget becomes the visible problem.
 
-### RESUME HERE (written 30 Nov 2026 evening, for the next session: start from this block)
+### RESUME HERE (written 30 Nov 2026 evening, updated 7 Dec; for the next session: start from this block)
 
-**State.** Everything below is pushed to `origin/main` and deployed on Render (`/api/health?deep=1` ok, live chat gives a cited answer). 1,752 offline tests pass, ruff and mypy clean. `bash scripts/prepush.sh` checks before a push (read-only).
+**7 Dec in short.** Per-request latency (`latency_ms`: n, p50, p95 per role) is in every eval report. T-72's Gemini router and extractor runs are done (see T-72's status). Claude labelled L11 to L20 into `eval/datasets/call_labels_claude.jsonl` (model labels, not human: they do not count for T-73; do not open that file before labelling yourself). Used on 7 Dec: Gemini about 95 of 500, Groq about 22K tokens. No dashboard task (T-66 secret, T-69, T-70) was done yet. **Next:** T-72 router and extraction on Groq (`--provider groq --no-cache`, one suite at a time, a tiny call first), then the T-65 clean test split on its own day (it also gives T-72's Gemini caller number).
+
+**State.** Everything below is pushed to `origin/main` and deployed on Render (`/api/health?deep=1` ok, live chat gives a cited answer). 1,756 offline tests pass, ruff and mypy clean. `bash scripts/prepush.sh` checks before a push (read-only).
 
 **Ticked (done, with evidence in the Progress log):** T-65, T-67, T-71.
 
@@ -359,7 +361,7 @@ Added 2026-11-29. The story these tasks build: **measured, gated, deployable**. 
 | **T-73** judge validation | Label the blind sheet: `uv run python -m eval.label_calls --sheet eval/datasets/call_labels_sheet2.jsonl --out eval/datasets/call_labels.jsonl` (ids L11 to L20; at least 5, all 10 is better; do not look at the judge's verdicts). Then re-run the calls suite on dev (Gemini caller, Groq simulator and judge), read `judge_quotable_rules` in the report (a rule is quotable with at least 15 labels and kappa >= 0.6), fill EVAL §8 and the README's judge note; tick. | you (labels, about 1 to 2 h), then me | Gemini + Groq quota for one dev run (about 140 + 50K tokens) |
 
 **Not started:**
-- **T-72** model comparison (A6/A10): a day per provider. Router 60 + extractor 30 pages + caller 20 calls, Gemini one day, Groq the next (200K tokens a day). Per-request latency p50/p95 is in every report since 7 Dec (`latency_ms`); only the live runs are left. Plan is in its task text.
+- **T-72** model comparison (A6/A10), started 7 Dec (Gemini router and extractor done): a day per provider. Router 60 + extractor 30 pages + caller 20 calls, Gemini one day, Groq the next (200K tokens a day). Per-request latency p50/p95 is in every report since 7 Dec (`latency_ms`); only the live runs are left. Plan is in its task text.
 - **T-65 clean test split** (not a separate task: its "Done when" asks for the test number): the 29 Nov test run (n=18) was degraded by quota errors and must not be quoted. Re-run `uv run python -m eval.run --suite calls --split test --no-cache --roles simulator=groq:openai/gpt-oss-20b,judge=groq:openai/gpt-oss-20b` on a fresh day (about 500 Gemini requests, so nothing else Gemini that day; Groq needs its tokens too). Record it in EVAL §8 as "after tuning on seen test calls".
 
 **Do not forget:**
