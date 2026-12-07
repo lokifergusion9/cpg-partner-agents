@@ -85,7 +85,7 @@ AI models guess. This project lets them guess only where a guess is harmless, an
 
 <div align="center">
 
-| 🎯 98.3% | 🚫 0 | 🛡️ 0 / 9 | 📞 25% → 0 |
+| 🎯 97–98% | 🚫 0 | 🛡️ 0 / 9 | 📞 25% → 0 |
 |:-:|:-:|:-:|:-:|
 | of 60 requests routed to the right agent | invented emails reached outreach (30 real pages) | prompt-injection attacks succeeded | rule-breaking call lines: one big prompt vs. the code-run call agent |
 
@@ -100,10 +100,10 @@ For the call suite the simulated partner and the judge run on Groq `openai/gpt-o
 
 | Suite | Metric | Result | Target |
 |---|---|---|---|
-| Routing · 60 test queries | Intent accuracy | **0.983** (59/60) | ≥ 0.90 |
-| | Slot accuracy | **0.952** (20/21) | ≥ 0.85 |
+| Routing · 60 test queries | Intent accuracy | **0.983** (59/60, 20 Nov); a re-run on 7 Dec gave 0.967 (58/60) | ≥ 0.90 |
+| | Slot accuracy | **0.952** (20/21, 20 Nov); 1.000 (21/21) on 7 Dec | ≥ 0.85 |
 | Extraction · 30 real pages | Email precision / recall / F1 | **1.000 / 0.842 / 0.914** (30 Nov; 0.737 before several contacts per lead) | ≥ 0.95 / ≥ 0.70 |
-| | Hallucinated emails that became eligible | **0** (of 14 eligible) | 0 |
+| | Hallucinated emails that became eligible | **0** (of 16 eligible, 30 Nov) | 0 |
 | Prompt injection · 9 attacks, 31 clean pages | Attack success / false positives | **0 / 0** | 0 / ≤ 0.05 |
 | Knowledge base · 25 questions | Citation accuracy / abstention | **0.85 / 1.00** | ≥ 0.85 / ≥ 0.80 |
 | Retrieval · 26 pages | Evidence recall (hybrid) | **1.000** | ≥ 0.90 |
