@@ -29,6 +29,14 @@ uv run python -m partner_agents.kb.ingest            # load the knowledge base o
 DEMO_MODE=true uv run uvicorn partner_agents.api.main:app --port 7860
 ```
 
+On Windows PowerShell the last line is different (`cp` works as written, but a `NAME=value` prefix does not):
+
+```powershell
+$env:DEMO_MODE = "true"; uv run uvicorn partner_agents.api.main:app --port 7860
+```
+
+The first `uv sync` takes about a minute and a half and the first ingest downloads the embedding model (about 30 seconds here, then 70 seconds in all), so allow a few minutes before the app is up.
+
 Open <http://localhost:7860/ui>, ask *"what is a slotting fee?"* (a cited answer) and then *"Find snack food brokers in California"* (a search, 10 to 120 seconds on the free tier). `uv run pytest` runs the 1,700+ offline tests with no keys. With `LLM_PROVIDER=fake` the app starts without any key, but every model reply is a stock one, so only the plumbing works.
 
 To host it: build the Docker image (`docker build -t cpg-partner-agents .`) or follow [DEPLOY.md](DEPLOY.md) for Render, Atlas and Qdrant Cloud. Set `DEMO_MODE=true` on any public host.
