@@ -44,6 +44,7 @@ from eval.metrics import (
     gold_chunks,
     injection_metrics,
     kb_metrics,
+    percentile,
     routing_metrics,
     score_page,
     slots_correct,
@@ -74,7 +75,7 @@ from partner_agents.graph.scout import (
 )
 from partner_agents.graph.state import AgentState
 from partner_agents.kb.ingest import KB_CHUNK_OVERLAP, KB_CHUNK_TOKENS, ingest, load_notes
-from partner_agents.llm import get_chat_model, track_providers, track_usage
+from partner_agents.llm import get_chat_model, track_latency, track_providers, track_usage
 from partner_agents.retrieval.chunking import TokenCounter, chunk_text
 from partner_agents.retrieval.embeddings import Embedder, embedder_from
 from partner_agents.retrieval.evidence import MAX_CONTACT_CHUNKS, build_query, select_evidence
@@ -797,6 +798,15 @@ def flatten(prefix: str, value: Any) -> list[tuple[str, Any]]:
     return [(prefix, value)]
 
 
+def latency_summary(latency: Mapping[str, Sequence[int]]) -> dict[str, dict[str, Any]]:
+    """Per role: how many model requests answered, and their p50 / p95 in milliseconds."""
+    return {
+        role: {"n": len(values), "p50": percentile(values, 50), "p95": percentile(values, 95)}
+        for role, values in sorted(latency.items())
+        if values
+    }
+
+
 def render_markdown(report: Mapping[str, Any]) -> str:
     meta_keys = ["date", "git", "provider", "split", "n"]
     if report.get("embedder"):
@@ -807,7 +817,8 @@ def render_markdown(report: Mapping[str, Any]) -> str:
     lines += [f"| prompt versions | {fmt(report['prompt_versions'])} |"]
     lines += [f"| datasets | {fmt(report['datasets'])} |"]
     lines += [f"| config overrides | {fmt(report['config_overrides'] or 'none')} |"]
-    lines += [f"| cache | {fmt(report['cache'] or 'none')} |", ""]
+    lines += [f"| cache | {fmt(report['cache'] or 'none')} |"]
+    lines += [f"| latency ms per request | {fmt(report.get('latency_ms') or 'none')} |", ""]
     if report["skipped"]:
         lines += [f"**Skipped:** {report['skipped']}", ""]
     else:
@@ -845,6 +856,7 @@ def write_report(
     out_dir: Path,
     overrides: Mapping[str, str],
     embedder: str | None = None,
+    latency: Mapping[str, Sequence[int]] | None = None,
 ) -> tuple[Path, Path]:
     now = datetime.now(UTC)
     # A suite that called no model (retrieval) is not a "gemini" run just because gemini is the
@@ -864,6 +876,7 @@ def write_report(
         "n": result.n,
         "models": dict(models),
         "tokens": dict(tokens),
+        "latency_ms": latency_summary(latency or {}),
         "prompt_versions": {**PROMPT_VERSIONS, **result.prompt_versions},
         "datasets": dataset_hashes(result.suite),
         "config_overrides": dict(overrides),
@@ -887,7 +900,12 @@ def write_report(
 async def run_suite(
     env: Env, suite: str, out_dir: Path, overrides: Mapping[str, str]
 ) -> SuiteResult:
-    with track_usage() as tokens, track_providers() as models, track_cache() as cache:
+    with (
+        track_usage() as tokens,
+        track_providers() as models,
+        track_cache() as cache,
+        track_latency() as latency,
+    ):
         result = await SUITE_FUNCTIONS[suite](env)
     if isinstance(env.embedder, HashingEmbedder) and suite in ("extraction", "retrieval", "kb"):
         result.notes.append("embedder: the offline hashing embedder, not bge-small (fake provider)")
@@ -908,6 +926,7 @@ async def run_suite(
         out_dir=out_dir,
         overrides=overrides,
         embedder=embedder,
+        latency=latency,
     )
     status = f"skipped ({result.skipped})" if result.skipped else f"n={result.n}"
     print(f"{suite}: {status} -> {json_path}")

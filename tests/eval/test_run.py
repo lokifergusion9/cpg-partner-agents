@@ -438,6 +438,14 @@ def test_the_command_line_writes_a_json_and_a_markdown_report(tmp_path: Path) ->
     assert {"git", "date", "models", "cache", "metrics", "items"} <= set(report)
     markdown = json_path.with_suffix(".md").read_text(encoding="utf-8")
     assert "# Eval: routing" in markdown and "| intent_accuracy |" in markdown
+    router = report["latency_ms"]["router"]  # T-72: per-request latency per role
+    assert router["n"] >= 20 and 0 <= router["p50"] <= router["p95"]
+    assert "| latency ms per request |" in markdown
+
+
+def test_latency_summary_gives_n_p50_and_p95_per_role_and_skips_empty_roles() -> None:
+    summary = runner.latency_summary({"router": [30, 10, 20, 40], "judge": []})
+    assert summary == {"router": {"n": 4, "p50": 20, "p95": 40}}
 
 
 def test_a_skipped_suite_is_reported_as_skipped(tmp_path: Path) -> None:

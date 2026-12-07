@@ -1,4 +1,5 @@
 import asyncio
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -154,6 +155,38 @@ def test_usage_is_shared_with_tasks_started_inside_the_block() -> None:
 
 def test_no_tracker_means_no_error() -> None:
     ask(ScriptedChatModel.scripted(with_tokens(VALID.model_dump_json(), 10)))
+
+
+# --- latency ------------------------------------------------------------------------
+
+
+def test_latency_is_recorded_once_per_model_request_per_role() -> None:
+    with llm.track_latency() as latency:
+        ask(ScriptedChatModel.scripted(VALID), "router")
+        ask(ScriptedChatModel.scripted("not json", VALID), "extractor")  # a validation retry
+    assert {role: len(values) for role, values in latency.items()} == {"router": 1, "extractor": 2}
+    assert all(isinstance(ms, int) and ms >= 0 for values in latency.values() for ms in values)
+
+
+def test_a_failed_transport_attempt_records_no_latency(instant_retries: None) -> None:
+    model = FaultyModel.scripted(VALID)
+    model.faults.append(RateLimited())
+    with llm.track_latency() as latency:
+        ask(model)
+    assert len(latency["router"]) == 1  # only the request that answered
+
+
+def test_a_cache_hit_records_no_latency(tmp_path: Path) -> None:
+    def chain() -> llm.ModelChain:
+        model = ScriptedChatModel.scripted(VALID)
+        return llm.ModelChain(
+            role="router", candidates=[llm.Candidate("fake:m", model)], cache_dir=tmp_path
+        )
+
+    ask(chain())  # fills the cache
+    with llm.track_latency() as latency:
+        ask(chain())
+    assert latency == {}
 
 
 # --- transport errors are not validation errors -------------------------------------

@@ -17,6 +17,7 @@ a per-process daily budget (``DailyLimitReached``, HLD §14).
 import asyncio
 import logging
 import threading
+import time
 from collections.abc import AsyncIterator, Callable, Iterator, Sequence
 from contextlib import asynccontextmanager, contextmanager
 from contextvars import ContextVar
@@ -376,6 +377,31 @@ def track_providers() -> Iterator[dict[str, str]]:
         _providers.reset(token)
 
 
+_latency: ContextVar[dict[str, list[int]] | None] = ContextVar("llm_latency", default=None)
+
+
+@contextmanager
+def track_latency() -> Iterator[dict[str, list[int]]]:
+    """Collect, per role, the milliseconds of each model request made inside the block.
+
+    One entry per request that answered: a validation retry adds a second entry, a cache hit
+    or a failed transport attempt adds none. The time is measured inside the concurrency slot,
+    so waiting for a slot or for the requests-per-minute pacer is not counted.
+    """
+    latency: dict[str, list[int]] = {}
+    token = _latency.set(latency)
+    try:
+        yield latency
+    finally:
+        _latency.reset(token)
+
+
+def _record_latency(role: Role, ms: int) -> None:
+    latency = _latency.get()
+    if latency is not None:
+        latency.setdefault(role, []).append(ms)
+
+
 def _record_usage(role: Role, message: AIMessage) -> None:
     usage = _usage.get()
     meta = message.usage_metadata
@@ -472,12 +498,18 @@ def _structured_kwargs(model: BaseChatModel) -> dict[str, Any]:
     return {}
 
 
-async def _call(runnable: Any, conversation: Sequence[BaseMessage], provider: str = "") -> Any:
+async def _call(
+    runnable: Any, conversation: Sequence[BaseMessage], provider: str = "", role: Role | None = None
+) -> Any:
     """One model call: bounded by the concurrency slot, retried on 429 / 5xx / timeouts."""
 
     async def once() -> Any:
         async with llm_slot(provider=provider):
-            return await runnable.ainvoke(list(conversation))
+            started = time.perf_counter()
+            reply = await runnable.ainvoke(list(conversation))
+            if role is not None:
+                _record_latency(role, round((time.perf_counter() - started) * 1000))
+            return reply
 
     return await retry_async(once, policy=RETRY_POLICY)
 
@@ -492,7 +524,7 @@ async def _call_chain(
     for index, candidate in enumerate(candidates):
         try:
             provider = candidate.label.partition(":")[0]
-            reply = await _call(make_runnable(candidate.model), conversation, provider)
+            reply = await _call(make_runnable(candidate.model), conversation, provider, role)
             return reply, candidate.label
         except Exception as exc:
             if index + 1 == len(candidates) or not is_fallback_worthy(exc):
