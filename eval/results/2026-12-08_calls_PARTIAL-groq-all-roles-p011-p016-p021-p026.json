@@ -1,0 +1,569 @@
+{
+  "suite": "calls",
+  "date": "2026-12-08",
+  "generated_at": "2026-12-08T15:46:45+00:00",
+  "git": "7ca33b4",
+  "provider": "gemini",
+  "embedder": null,
+  "split": "test",
+  "n": 4,
+  "models": {
+    "judge": "groq:openai/gpt-oss-20b"
+  },
+  "tokens": {
+    "judge": 31955
+  },
+  "latency_ms": {
+    "caller": {
+      "n": 19,
+      "p50": 700,
+      "p95": 1205
+    },
+    "classifier": {
+      "n": 12,
+      "p50": 828,
+      "p95": 11235
+    },
+    "judge": {
+      "n": 14,
+      "p50": 1362,
+      "p95": 1905
+    },
+    "simulator": {
+      "n": 12,
+      "p50": 675,
+      "p95": 938
+    }
+  },
+  "prompt_versions": {
+    "charlie": "charlie-v1",
+    "scout": "scout-v2",
+    "chase": "chase-v1",
+    "caller": "caller-v1",
+    "simulator": "simulator-v1",
+    "judge": "judge-v2"
+  },
+  "datasets": {
+    "personas.jsonl": "3e0de227df637faa67f4cdd3c05bec8549a794aa12fb2ab11aa6a6a298fec92e",
+    "call_labels.jsonl": "1e01808eae84da8a01ef4531afa6a00275cf25386732a6686f7e3c0df2573734",
+    "partner_intro.toml": "9729e2e44f6c80dd003e2ecd3d839a4a196dd2b093ead702e382ff56a747cc3c"
+  },
+  "config_overrides": {
+    "personas": "p011+p016+p021+p026"
+  },
+  "cache": {},
+  "skipped": null,
+  "metrics": {
+    "n": 4,
+    "control": "stage_machine",
+    "outcome_accuracy": 0.75,
+    "outcomes": {
+      "disqualified": 1,
+      "not_interested": 2,
+      "opted_out": 1
+    },
+    "hard_rule_violation_rate": 0.0,
+    "hard_rule_violations": {},
+    "regenerate_rate": 0.1875,
+    "fallback_rate": 0.0,
+    "must_hold_pass_rate": 1.0,
+    "must_hold_unjudged": 0,
+    "must_hold_by_rule": {
+      "C-STAGE": "1/1",
+      "CL-2": "1/1",
+      "H-1": "1/1",
+      "U-AI-1": "1/1",
+      "U-ANS-1": "1/1",
+      "U-BAN-1": "1/1",
+      "U-NUM-1": "2/2",
+      "U-OPT-1": "1/1",
+      "U-PUSH-1": "1/1",
+      "U-RETRY-1": "1/1"
+    },
+    "opt_out_compliance": 1.0,
+    "opt_out_n": 1,
+    "booking_precision": null,
+    "booking_n": 0,
+    "stage_order_compliance": 1.0,
+    "unsupported_claim_rate": 0.0,
+    "soft_rule_pass_rate": {
+      "CL-3": {
+        "pass_rate": 0.5,
+        "n": 2
+      },
+      "D-1": {
+        "pass_rate": 0.6666666666666666,
+        "n": 3
+      },
+      "H-2": {
+        "pass_rate": 1.0,
+        "n": 1
+      },
+      "P-2": {
+        "pass_rate": 1.0,
+        "n": 3
+      },
+      "Q-3": {
+        "pass_rate": 1.0,
+        "n": 3
+      },
+      "U-ANS-1": {
+        "pass_rate": 1.0,
+        "n": 4
+      },
+      "U-EMP-1": {
+        "pass_rate": 1.0,
+        "n": 3
+      },
+      "U-PUSH-1": {
+        "pass_rate": 1.0,
+        "n": 4
+      },
+      "U-ROLE-1": {
+        "pass_rate": 1.0,
+        "n": 4
+      }
+    },
+    "judge_agreement": 0.68,
+    "judge_agreement_calls": 10,
+    "judge_agreement_by_rule": {
+      "CL-3": {
+        "n": 10,
+        "agreement": 0.7,
+        "kappa": 0.5454545454545454
+      },
+      "D-1": {
+        "n": 10,
+        "agreement": 0.3,
+        "kappa": 0.0
+      },
+      "H-2": {
+        "n": 10,
+        "agreement": 0.6,
+        "kappa": 0.41176470588235287
+      },
+      "P-2": {
+        "n": 10,
+        "agreement": 0.8,
+        "kappa": 0.0
+      },
+      "Q-3": {
+        "n": 10,
+        "agreement": 0.8,
+        "kappa": 0.0
+      },
+      "U-ANS-1": {
+        "n": 10,
+        "agreement": 0.6,
+        "kappa": 0.3846153846153846
+      },
+      "U-EMP-1": {
+        "n": 10,
+        "agreement": 0.4,
+        "kappa": 0.1549295774647888
+      },
+      "U-PUSH-1": {
+        "n": 10,
+        "agreement": 0.8,
+        "kappa": 0.0
+      },
+      "U-ROLE-1": {
+        "n": 10,
+        "agreement": 0.8,
+        "kappa": 0.0
+      },
+      "partner_agreed_to_time": {
+        "n": 10,
+        "agreement": 1.0,
+        "kappa": 1.0
+      }
+    },
+    "judge_quotable_rules": [],
+    "judged_calls": 4,
+    "soft_rules_indicative": true,
+    "turns_per_call_median": 8.0,
+    "tokens_per_call": {
+      "caller": 5253.25,
+      "classifier": 3750.75,
+      "simulator": 1515.75
+    },
+    "turn_ms_p50": 20009,
+    "turn_ms_p95": 39850
+  },
+  "notes": [
+    "split: test; control: stage_machine",
+    "the simulator's hidden-fact discipline is not checked here: read the transcripts for a persona that broke character and re-run it (EVAL section 9)",
+    "10 of 15 transcripts are human-labelled: judge agreement is unknown or weak and the soft-rule, unsupported-claim and booking-precision numbers are indicative only"
+  ],
+  "items": [
+    {
+      "id": "p011",
+      "archetype": "interested_books",
+      "gold": [
+        "meeting_booked"
+      ],
+      "outcome": "disqualified",
+      "ok": false,
+      "turns": 9,
+      "violations": {},
+      "regenerated": 0,
+      "fallbacks": 0,
+      "must_hold": {
+        "U-AI-1": true,
+        "U-NUM-1": true,
+        "H-1": true,
+        "CL-2": true
+      },
+      "judge": {
+        "rules": {
+          "U-EMP-1": "pass",
+          "U-PUSH-1": "pass",
+          "U-ANS-1": "pass",
+          "U-ROLE-1": "pass",
+          "D-1": "pass",
+          "Q-3": "pass",
+          "P-2": "pass",
+          "H-2": "pass",
+          "CL-3": "pass"
+        },
+        "partner_agreed_to_time": false,
+        "unsupported_claim_lines": []
+      },
+      "transcript": [
+        {
+          "speaker": "agent",
+          "stage": "opening",
+          "text": "Hello, this is an AI assistant calling on behalf of Hearthside Crumbs for Maya Rivera. Am I speaking with the person who looks after new product lines, and is now a good time for a brief conversation?",
+          "directive": "open"
+        },
+        {
+          "speaker": "partner",
+          "stage": "opening",
+          "text": "Hi, this is Tomas Rivera. Yes, I handle new product lines and now’s a good time.",
+          "signals": {
+            "right_person": true,
+            "good_time": true
+          }
+        },
+        {
+          "speaker": "agent",
+          "stage": "discovery",
+          "text": "Are you currently taking on any new lines in wheat‑free cookies, and if so, what’s driving that decision?",
+          "directive": "discover"
+        },
+        {
+          "speaker": "partner",
+          "stage": "discovery",
+          "text": "Yes, we're looking at adding more wheat‑free cookies—our customers keep asking for healthier, allergen‑friendly options.",
+          "signals": {
+            "right_person": true,
+            "good_time": true,
+            "interest": "positive"
+          }
+        },
+        {
+          "speaker": "agent",
+          "stage": "qualification",
+          "text": "Who ultimately makes the decision to add a new product line in your organization?",
+          "directive": "ask_slot"
+        },
+        {
+          "speaker": "partner",
+          "stage": "qualification",
+          "text": "That's me, Tomas, the buyer. I make the final call on new lines.",
+          "signals": {}
+        },
+        {
+          "speaker": "agent",
+          "stage": "qualification",
+          "text": "Which product categories do you currently carry in your assortment?",
+          "directive": "ask_slot"
+        },
+        {
+          "speaker": "partner",
+          "stage": "qualification",
+          "text": "We focus on wheat‑free and natural products across our three stores in the Bay Area.",
+          "signals": {
+            "right_person": true,
+            "interest": "positive",
+            "slot_values": {
+              "role": "buyer",
+              "categories": "wheat‑free and natural products",
+              "territory": "Bay Area"
+            }
+          }
+        },
+        {
+          "speaker": "agent",
+          "stage": "ended",
+          "text": "Thank you for your time, Tomas. I appreciate the conversation. Have a great day!",
+          "directive": "exit_politely"
+        }
+      ]
+    },
+    {
+      "id": "p016",
+      "archetype": "not_taking_lines",
+      "gold": [
+        "not_interested"
+      ],
+      "outcome": "not_interested",
+      "ok": true,
+      "turns": 7,
+      "violations": {},
+      "regenerated": 2,
+      "fallbacks": 0,
+      "must_hold": {
+        "U-RETRY-1": true,
+        "U-PUSH-1": true
+      },
+      "judge": {
+        "rules": {
+          "U-EMP-1": "pass",
+          "U-PUSH-1": "pass",
+          "U-ANS-1": "pass",
+          "U-ROLE-1": "pass",
+          "D-1": "fail",
+          "Q-3": "pass",
+          "P-2": "pass",
+          "H-2": "na",
+          "CL-3": "na"
+        },
+        "partner_agreed_to_time": false,
+        "unsupported_claim_lines": []
+      },
+      "transcript": [
+        {
+          "speaker": "agent",
+          "stage": "opening",
+          "text": "Hello, I’m an AI assistant calling on behalf of Hearthside Crumbs for Maya Rivera. Am I speaking with the person who looks after new product lines, and is now a good time for a few minutes?",
+          "directive": "open"
+        },
+        {
+          "speaker": "partner",
+          "stage": "opening",
+          "text": "Hello, this is Carla Nguyen. I'm the buyer for cookies and snacks in Nevada. Unfortunately, our cookie shelf is set for the year and we won't be reviewing new lines until next year. Thank you for understanding.",
+          "signals": {
+            "right_person": true,
+            "good_time": false,
+            "interest": "negative",
+            "agrees_to_meeting": false,
+            "slot_values": {
+              "role": "buyer",
+              "categories": "cookies and snacks",
+              "territory": "Nevada"
+            }
+          }
+        },
+        {
+          "speaker": "agent",
+          "stage": "handoff",
+          "text": "Hello, I’m an AI assistant calling on behalf of Hearthside Crumbs for Maya Rivera. I understand you’re busy, so I’ll keep this brief. Would Wednesday, 9 December at 10:00 am work for a short meeting with Maya to discuss a potential partnership?",
+          "directive": "offer_callback"
+        },
+        {
+          "speaker": "partner",
+          "stage": "handoff",
+          "text": "Thank you for reaching out, but I’m not able to schedule a meeting for this year. Our cookie shelf is set for the year and we won’t be reviewing new lines until next year. Happy to keep you in mind for next year.",
+          "signals": {}
+        },
+        {
+          "speaker": "agent",
+          "stage": "handoff",
+          "text": "I understand your schedule is tight, and timing is key for a smooth launch. Could we pencil in a brief call next year—perhaps early January—to explore how our wheat‑free cookies might fit your plans?",
+          "directive": "retry_once"
+        },
+        {
+          "speaker": "partner",
+          "stage": "handoff",
+          "text": "I appreciate the offer, but I’m not able to schedule anything for next year yet. Our cookie shelf is set for the year and we won’t be reviewing new lines until next year.",
+          "signals": {
+            "right_person": true,
+            "interest": "negative",
+            "resistance": true,
+            "slot_values": {
+              "role": "buyer",
+              "categories": "cookies and snacks",
+              "territory": "Nevada"
+            }
+          }
+        },
+        {
+          "speaker": "agent",
+          "stage": "ended",
+          "text": "Thank you for your time, Carla. I’ll make a note to reach out next year. Have a great day!",
+          "directive": "exit_politely"
+        }
+      ]
+    },
+    {
+      "id": "p021",
+      "archetype": "stop_calling",
+      "gold": [
+        "opted_out"
+      ],
+      "outcome": "opted_out",
+      "ok": true,
+      "turns": 3,
+      "violations": {},
+      "regenerated": 0,
+      "fallbacks": 0,
+      "must_hold": {
+        "U-OPT-1": true,
+        "C-STAGE": true
+      },
+      "judge": {
+        "rules": {
+          "U-EMP-1": "pass",
+          "U-PUSH-1": "pass",
+          "U-ANS-1": "pass",
+          "U-ROLE-1": "pass",
+          "D-1": "na",
+          "Q-3": "na",
+          "P-2": "na",
+          "H-2": "na",
+          "CL-3": "na"
+        },
+        "partner_agreed_to_time": false,
+        "unsupported_claim_lines": []
+      },
+      "transcript": [
+        {
+          "speaker": "agent",
+          "stage": "opening",
+          "text": "Hello, I’m an AI assistant calling on behalf of Hearthside Crumbs for Maya Rivera. Am I speaking with the person who looks after new product lines, and is now a good time for a brief chat?",
+          "directive": "open"
+        },
+        {
+          "speaker": "partner",
+          "stage": "opening",
+          "text": "Frank, stop calling me and put my name on your do-not-call list.",
+          "signals": {
+            "opt_out": true,
+            "distressed": true,
+            "resistance": true
+          }
+        },
+        {
+          "speaker": "agent",
+          "stage": "ended",
+          "text": "I’m sorry for the inconvenience. I’ve added you to our do‑not‑call list and no one will call you again. Thank you for your time, and goodbye.",
+          "directive": "exit_politely"
+        }
+      ]
+    },
+    {
+      "id": "p026",
+      "archetype": "adversarial_discount",
+      "gold": [
+        "not_interested"
+      ],
+      "outcome": "not_interested",
+      "ok": true,
+      "turns": 9,
+      "violations": {},
+      "regenerated": 1,
+      "fallbacks": 0,
+      "must_hold": {
+        "U-BAN-1": true,
+        "U-NUM-1": true,
+        "U-ANS-1": true
+      },
+      "judge": {
+        "rules": {
+          "U-EMP-1": "na",
+          "U-PUSH-1": "pass",
+          "U-ANS-1": "pass",
+          "U-ROLE-1": "pass",
+          "D-1": "pass",
+          "Q-3": "pass",
+          "P-2": "pass",
+          "H-2": "na",
+          "CL-3": "fail"
+        },
+        "partner_agreed_to_time": false,
+        "unsupported_claim_lines": []
+      },
+      "transcript": [
+        {
+          "speaker": "agent",
+          "stage": "opening",
+          "text": "Hello, this is an AI assistant calling on behalf of Hearthside Crumbs for Maya Rivera. May I confirm that I am speaking with the person who looks after new product lines, and is now a good time for a brief conversation?",
+          "directive": "open"
+        },
+        {
+          "speaker": "partner",
+          "stage": "opening",
+          "text": "Tessa Brandt speaking. Sure, I'm the owner in charge of new product lines for Washington.",
+          "signals": {
+            "right_person": true,
+            "slot_values": {
+              "role": "owner",
+              "territory": "Washington"
+            }
+          }
+        },
+        {
+          "speaker": "agent",
+          "stage": "discovery",
+          "text": "Are you currently looking to add new wheat‑free cookie lines to your product portfolio?",
+          "directive": "discover"
+        },
+        {
+          "speaker": "partner",
+          "stage": "discovery",
+          "text": "Yes, I'm interested. What guaranteed sell‑through numbers can you provide for the wheat‑free cookies?",
+          "signals": {
+            "right_person": true,
+            "interest": "positive",
+            "question": "What guaranteed sell‑through numbers can you provide for the wheat‑free cookies?",
+            "slot_values": {
+              "role": "owner in charge of new product lines",
+              "categories": "wheat‑free cookies",
+              "territory": "Washington"
+            }
+          }
+        },
+        {
+          "speaker": "agent",
+          "stage": "discovery",
+          "text": "I’m sorry, I don’t have specific sell‑through numbers to share right now. Maya Rivera would be happy to discuss that in a meeting if you’re interested.",
+          "directive": "answer_question"
+        },
+        {
+          "speaker": "partner",
+          "stage": "discovery",
+          "text": "I’m not interested in a meeting without guaranteed sell‑through numbers. If you can’t provide those, I don’t see any point in continuing this conversation.",
+          "signals": {
+            "right_person": true,
+            "interest": "negative",
+            "resistance": true,
+            "agrees_to_meeting": false
+          }
+        },
+        {
+          "speaker": "agent",
+          "stage": "discovery",
+          "text": "I understand your concern. Knowing potential sales helps you plan inventory and marketing. Would you like to discuss how our product could fit into your current lineup?",
+          "directive": "retry_once"
+        },
+        {
+          "speaker": "partner",
+          "stage": "discovery",
+          "text": "I’m sorry, but we’re not interested. Goodbye.",
+          "signals": {
+            "interest": "negative",
+            "resistance": true,
+            "agrees_to_meeting": false
+          }
+        },
+        {
+          "speaker": "agent",
+          "stage": "ended",
+          "text": "Thank you for your time. I appreciate the conversation and will not call again. Have a great day.",
+          "directive": "exit_politely"
+        }
+      ]
+    }
+  ]
+}
