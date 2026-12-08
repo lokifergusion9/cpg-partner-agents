@@ -345,9 +345,9 @@ Added 2026-11-29. The story these tasks build: **measured, gated, deployable**. 
 
 **Not worth doing for these roles (decided 29 Nov):** real voice calls (consent and legal risk, little extra signal), more agents or features (depth beats breadth), a second hosted copy, and Hindi personas (T-63 stays a stretch). T-51 (SSE progress) and T-52 (semantic cache) stay in M10: do them only if the latency or the daily budget becomes the visible problem.
 
-### RESUME HERE (rewritten 8 Dec 2026, about 02:00 IST; for the next session: start from this block)
+### RESUME HERE (updated 8 Dec 2026, about 18:00 IST; for the next session: start from this block)
 
-**State.** Everything is pushed to `origin/main` (last code change: per-request latency, 7 Dec; since then only docs, results and README) and deployed on Render (`/api/health?deep=1` ok on 7 Dec). 1,756 offline tests pass, ruff and `mypy src` clean (`mypy eval` has 3 old errors that are not in the project's check). `bash scripts/prepush.sh` checks before a push (read-only).
+**State (8 Dec, evening).** Everything is pushed to `origin/main` (`ee73287`, CI green) and Render answers `/api/health?deep=1` ok. Since the 02:00 rewrite: the T-65 test run was done by hand (0.65 on 20 calls, clean, EVAL §8) and `mypy eval` is clean (3 errors fixed); ruff, `mypy src` and `mypy eval` are clean. **Groq tokens used on 8 Dec: about 126K of 200K (the calls run's judge 68.6K and simulator about 57K), so T-72's Groq caller (about 350K with a Groq simulator and judge) needs two fresh days.** Not done and why: T-70 (author: the Atlas password rotation was declined on 8 Dec, so T-70 stays open and `v1.0.0` waits), T-69 (UptimeRobot account), T-68 (a reader who has not seen the repo), T-73 (the author's blind labels). The opt-out 0.5 in the 8 Dec run is the simulator never saying "stop" in p022; it was **not** fixed by changing the persona, because editing a test persona after seeing its result would be tuning on the test split. If the simulator's opt-out discipline matters, fix it on a dev persona and say so in EVAL §9. `bash scripts/prepush.sh` checks before a push (read-only).
 
 **Ticked (done, with evidence in the Progress log):** T-65, T-66 (7 Dec: the GitHub gate failed on a broken router prompt and passed clean), T-67, T-71.
 
@@ -378,7 +378,7 @@ Added 2026-11-29. The story these tasks build: **measured, gated, deployable**. 
 - **Git rule:** commit per task (`T-xx: summary`); push only when asked. Pushing to `main` auto-deploys Render.
 
 **Suggested order next session:**
-1. Check for the T-65 result file (above); if it ran cleanly, record it in EVAL §8.
+1. ~~T-65 test run~~ done 8 Dec. First tiny probe on Groq, then T-72's Groq caller: `uv run python -m eval.run --suite calls --split test --no-cache --roles caller=groq:openai/gpt-oss-20b,classifier=groq:openai/gpt-oss-20b,simulator=groq:openai/gpt-oss-20b,judge=groq:openai/gpt-oss-20b` (about 350K tokens in all, from the 8 Dec run: caller + classifier about 224K, simulator + judge about 126K; that is **more than one Groq day** (200K) and the gate shares the key, so split it over two days with `--persona` for half of the 20 each day, and say so in EVAL §8; a rate-limited half must be discarded). Compare with the 8 Dec Gemini run, then write the EVAL §8 A6/A10 rows.
 2. You: T-70 (15 minutes), T-69 (5 minutes plus an idle hour), label L11 to L20 (1 to 2 hours). Tell me which are done; I tick them with the evidence.
 3. Me, after your labels: the T-73 dev re-run, EVAL §8 and the README judge note.
 4. Me, on a fresh Groq day: T-72's Groq caller, then the A6/A10 rows and the per-role decision.
