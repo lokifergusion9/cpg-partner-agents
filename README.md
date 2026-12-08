@@ -126,7 +126,7 @@ For the call suite the simulated partner and the judge run on Groq `openai/gpt-o
 **How to read these numbers:**
 
 - **Missed targets are kept as missed.** The end-to-end latency is mostly free-tier pacing (12 requests a minute) and slow sites; the low verified yield is the price of the verbatim-in-page rule.
-- **Calls, dev vs test.** The test split (0.70) was measured on 26 Nov, before the latest call-agent fixes. Several of those fixes came from reading test-split calls, so a later test number would be "after tuning on seen calls"; the clean before/after is the dev split (0.80 → 0.90, one call out of ten, with the fixes bundled).
+- **Calls, dev vs test.** The test split (0.70) was measured on 26 Nov, before the latest call-agent fixes. Several of those fixes came from reading test-split calls, so a later test number would be "after tuning on seen calls". That re-run exists (8 Dec: 0.65 on 20 calls, 0 hard-rule violations, `eval/results/2026-12-08_calls_*`), and it is not a gain over 0.70; the clean before/after is the dev split (0.80 → 0.90, one call out of ten, with the fixes bundled).
 - **Judge-based numbers are not reported.** Soft call rules (empathy, summaries) are graded by an LLM judge, and the judge is not validated yet: only 10 of the planned 15 transcripts are hand-labelled. Its prompt was fixed for a found failure mode (failing rules a call never reached), but the soft-rule rates stay out of this README until the judge agrees with independent labels.
 - **Extraction recall went 0.737 → 0.842 when a lead could carry several contacts** (one run, 30 pages, precision stayed 1.000; EVAL §8). Phone precision fell to 0.939 because two verified phones are not in the hand labels. Pages behind Cloudflare email obfuscation are not decoded.
 
