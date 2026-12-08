@@ -247,6 +247,10 @@ Tests use fake chat models, `respx`, an in-memory Qdrant and an in-memory reposi
 - **Small, single-author datasets** (10 to 80 items per suite), no second reviewer, one run per number. With a free-tier model that changes between runs, a difference of one item is noise.
 - **The extraction set is skewed** toward retailers and distributors (brokers with a public contact are scarce): 13 retailers, 12 distributors, 4 brokers, 1 manufacturer.
 - **Free tiers shape the project**: about 500 Gemini requests and 200K Groq tokens a day, so a full eval pass spans several days.
+- **The judge of the soft call rules is not validated.** Ten of the 20 labelled transcripts have human labels; the other ten have only model labels. No soft-rule rate is quoted for that reason (see "Judge-based numbers" above and EVAL §8).
+- **The customer guide was tested only by an AI assistant.** `docs/CUSTOMER_GUIDE.md` was followed on a fresh clone with a fake model, not by someone who had never seen the repo.
+- **The hosted demo sleeps.** On Render's free plan the first visit after an idle spell took 68 seconds on 8 Dec; a visit a few minutes later took about a second. There is no uptime monitor yet.
+- **The call agent's test accuracy is 0.65** on 20 simulated calls, below the 0.85 target, with 0 hard-rule violations. One simulated persona (a partner who should ask to stop being called) never asked, which pulls the opt-out figure to 0.5.
 
 ## 📁 Repository
 
