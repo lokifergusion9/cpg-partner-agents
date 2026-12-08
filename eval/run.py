@@ -756,7 +756,7 @@ def build_settings(
     # The fake provider needs no cache: its replies are free and a cached one would hide a bug.
     fields["llm_cache_dir"] = None if no_cache or provider == "fake" else CACHE_DIR
     if provider == "fake":
-        return Settings(_env_file=None, **fields)  # type: ignore[call-arg]
+        return Settings(_env_file=None, **fields)
     return Settings(**fields)  # keys come from the environment / .env
 
 

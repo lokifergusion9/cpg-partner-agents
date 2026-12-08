@@ -195,7 +195,8 @@ def must_hold_result(
         return None if verdict == "na" else verdict == "pass"
     if rule.check != "code":
         return None
-    behaved = SCENARIOS.get(rule_id, lambda _record: True)(record)
+    scenario = SCENARIOS.get(rule_id)
+    behaved = scenario(record) if scenario else True
     clean = not rule.check_id or not sent_failures(record)[rule.check_id]
     return behaved and clean
 

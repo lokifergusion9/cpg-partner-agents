@@ -109,7 +109,8 @@ For the call suite the simulated partner and the judge run on Groq `openai/gpt-o
 | Retrieval · 26 pages | Evidence recall (hybrid) | **1.000** | ≥ 0.90 |
 | Calls · 10 dev personas | Outcome accuracy | **0.80** (8/10) on 29 Nov; 0.90 (9/10) on 28 Nov. One call is 0.1, so this is noise, not a trend | ≥ 0.85 |
 | | Hard-rule violations in sent lines | **0** | 0 |
-| Calls · 20 test personas | Outcome accuracy | 0.70 (14/20) ❌ | ≥ 0.85 |
+| Calls · 20 test personas | Outcome accuracy | 0.65 (13/20, 8 Dec, after tuning on seen test calls) ❌; 0.70 (14/20, 26 Nov, before those fixes) ❌ | ≥ 0.85 |
+| | Hard-rule violations in sent lines (test, 8 Dec) | **0**; 0 questions in the 20 lines spoken after a call ended | 0 |
 | End to end · 10 live queries | Latency p50 / p95 | 73.7 s / 118 s ❌ | p95 ≤ 45 s |
 | | Median leads / verified leads per query | 3 / 1 ❌ | ≥ 5 |
 

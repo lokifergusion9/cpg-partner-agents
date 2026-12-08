@@ -116,7 +116,7 @@ def routing_metrics(results: Sequence[tuple[RoutingRow, RouteDecision]]) -> dict
     return {
         "n": n,
         "intent_accuracy": ratio(sum(r.intent == d.intent for r, d in results), n),
-        "macro_f1": sum(f1s) / len(f1s) if f1s else None,  # type: ignore[arg-type]
+        "macro_f1": sum(f1s) / len(f1s) if f1s else None,
         "per_intent": per_intent,
         "confusion": {gold: dict(counts) for gold, counts in confusion.items() if counts},
         "slot_accuracy": ratio(sum(slots_correct(r, d) for r, d in discovery), len(discovery)),
